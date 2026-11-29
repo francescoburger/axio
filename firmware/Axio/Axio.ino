@@ -41,7 +41,7 @@ axio::UsbDiagnostics<decltype(diagnosticService)> usbDiagnostics(diagnosticServi
 void setup() {
   // Only force the LED inactive before deciding whether this boot may run.
   setupFeedbackLed();
-  qualifyButtonWake();
+  qualifyPowerWake();
   setCpuFrequencyMhz(160);
   prepareDashboardFlashInfo();
   Serial.setRxBufferSize(decltype(usbDiagnostics)::RxCapacity);

@@ -4,7 +4,7 @@
 #include "src/power/WakeRuntime.cpp"
 void expectSleep(){
   bool slept=false;
-  try{qualifyButtonWake();}catch(const FakeSleep &){slept=true;}
+  try{qualifyPowerWake();}catch(const FakeSleep &){slept=true;}
   assert(slept);
   auto &hw=fakeDeviceControl();
   assert(hw.button==1&&hw.wakeMode==0&&!hw.extraWake);
@@ -17,6 +17,7 @@ constexpr int ButtonWake=ESP_SLEEP_WAKEUP_GPIO;
 #endif
 void resetHardware(){
   fakeDeviceControl()=FakeDeviceControl();
+  fakeDeviceControl().switchLevel=0; // Ignored in button power mode, even LOW.
   fakeDeviceControl().throwOnSleep=true;
   setupFeedbackLed();
 }
@@ -26,20 +27,20 @@ int main(){
   auto &hw=fakeDeviceControl();hw.throwOnSleep=true;
   // LOW wake preserves the SDK pull-up for the button-to-GND circuit.
   // Even a still-held button must never select HIGH/pull-down wake.
-  hw.button=0;assert(prepareButtonSleep());assert(hw.wakeMode==0);
-  hw.button=1;assert(prepareButtonSleep());assert(hw.wakeMode==0);
-  hw.failWake=true;assert(!prepareButtonSleep());hw.failWake=false;
-  hw.extraWake=true;assert(prepareButtonSleep());assert(!hw.extraWake);
-  hw.failDisableWake=true;assert(!prepareButtonSleep());hw.failDisableWake=false;
+  hw.button=0;assert(preparePowerSleep());assert(hw.wakeMode==0);
+  hw.button=1;assert(preparePowerSleep());assert(hw.wakeMode==0);
+  hw.failWake=true;assert(!preparePowerSleep());hw.failWake=false;
+  hw.extraWake=true;assert(preparePowerSleep());assert(!hw.extraWake);
+  hw.failDisableWake=true;assert(!preparePowerSleep());hw.failDisableWake=false;
   // The next deliberate hold starts the device, counting boot elapsed time.
 #if defined(ARDUINO_XIAO_ESP32S3)
   assert(hw.rtcPullup&&hw.rtcPulldownDisabled);
-  hw.failRtc=true;assert(!prepareButtonSleep());hw.failRtc=false;
+  hw.failRtc=true;assert(!preparePowerSleep());hw.failRtc=false;
 #endif
   hw.wakeCause=ButtonWake;hw.resetReason=ESP_RST_DEEPSLEEP;
   hw.button=0;
   hw.rtcUs=1000000;esp_wake_deep_sleep();
-  hw.rtcUs+=axio::WakeHold::HoldUs;qualifyButtonWake();
+  hw.rtcUs+=axio::WakeHold::HoldUs;qualifyPowerWake();
 #if defined(ARDUINO_XIAO_ESP32S3)
   assert(hw.rtcDeinits==1);
   assert(hw.ledOnTransitions==0); // No startup cue during wake qualification.
@@ -61,7 +62,7 @@ int main(){
       // The next physical long press can wake after every reset/power loss.
       hw.resetReason=ESP_RST_DEEPSLEEP;hw.wakeCause=ButtonWake;hw.button=0;
       esp_wake_deep_sleep();hw.rtcUs+=axio::WakeHold::HoldUs;
-      qualifyButtonWake();assert(hw.sleeps==1);
+      qualifyPowerWake();assert(hw.sleeps==1);
     }
   }
   // A different deep-sleep wake source must not start the application either.
@@ -87,7 +88,7 @@ int main(){
   // A qualification loop with a still-held button accepts at the old threshold.
   resetHardware();hw.resetReason=ESP_RST_DEEPSLEEP;hw.wakeCause=ButtonWake;
   hw.button=0;esp_wake_deep_sleep();hw.rtcUs=100000;
-  qualifyButtonWake();assert(hw.rtcUs==axio::WakeHold::HoldUs&&hw.sleeps==0);
+  qualifyPowerWake();assert(hw.rtcUs==axio::WakeHold::HoldUs&&hw.sleeps==0);
   // Wake configuration errors stay closed without retries, resets or fallthrough.
   for(int failure=0;failure<3;++failure){
     resetHardware();hw.failWake=failure==0;hw.failDisableWake=failure==1;
@@ -98,7 +99,7 @@ int main(){
 #endif
     hw.onDelay=[](unsigned long ms){if(ms==1000)throw FailClosedWait();};
     bool closed=false;
-    try{qualifyButtonWake();}catch(const FailClosedWait &){closed=true;}
+    try{qualifyPowerWake();}catch(const FailClosedWait &){closed=true;}
     assert(closed&&hw.sleeps==0&&hw.restarts==0&&hw.wakeDisables==1);
     assert(hw.ledOnTransitions==0&&hw.ledHeld);
   }

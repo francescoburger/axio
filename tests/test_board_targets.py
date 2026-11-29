@@ -19,6 +19,8 @@ class BoardTargetTests(unittest.TestCase):
                 ledPin,ledActive=(21,0) if board=='S3' else (3,1)
                 source+=f'static_assert(FEEDBACK_LED_PIN=={ledPin},"LED pin");\n'
                 source+=f'static_assert(FEEDBACK_LED_ACTIVE_LEVEL=={ledActive},"LED polarity");\n'
+                source+='static_assert(AXIO_BUTTON_PRESENT==0 && AXIO_SWITCH_PRESENT==1,"Current assembly");\n'
+                source+='static_assert(POWER_SWITCH_PIN==BUTTON_PIN && POWER_WAKE_PIN==BUTTON_PIN,"Switch replaces D3 button");\n'
                 source+=f'int main(){{return std::strcmp(AXIO_BOARD_NAME,"XIAO_ESP32{board}");}}\n'
                 binary=build/('board_'+board)
                 run=subprocess.run([shutil.which('c++'),'-std=c++11','-DARDUINO_ARCH_ESP32',

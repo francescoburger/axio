@@ -70,10 +70,12 @@ There is no periodic application scan or RSSI-based preemption. The fallback
 AP is requested after 15 s offline, retains WPA2 and closes after STA connects.
 OSC requires STA IPv4 and disabled AP mode.
 
-Wi-Fi modem power saving is disabled with `WiFi.setSleep(false)`
-(`WIFI_PS_NONE`) before STA starts. The locked Arduino core retains this
-preference and reapplies it whenever STA starts again, including radio
-restarts for AP configuration and recovery from an interrupted sleep transition.
+`setupConnectivity()` sets Wi-Fi station modem power saving before STA starts.
+In `firmware/Axio/src/connectivity/ConnectivityRuntime.cpp`, use
+`WiFi.setSleep(true)` to enable it (`WIFI_PS_MIN_MODEM`) or
+`WiFi.setSleep(false)` to disable it (`WIFI_PS_NONE`). Rebuild and upload the
+firmware to apply the change. The locked Arduino core reapplies the setting
+whenever STA starts again.
 
 Discovery runs only on STA through the mDNS component included with the locked
 ESP32 core. `_axio._udp` advertises tracker identity/listener information and
@@ -115,7 +117,7 @@ there is no state-of-charge estimate or automatic low-battery shutdown.
 
 ## Power
 
-The power controller sequences acknowledgement, sensor CONFIG/SUSPEND with
+In button mode the power controller sequences acknowledgement, sensor CONFIG/SUSPEND with
 readback, service shutdown, LED shutdown feedback, stable button release and
 active-LOW wake setup (GPIO5 on C3, RTC EXT0 GPIO4 on S3).
 At the 5 s physical-button threshold it can stop the sensor/network before
@@ -131,3 +133,22 @@ GPIO level across deep sleep. `ImuManager::calibrateReference()` calls an option
 notification only after successful reference calibration, so every production
 command source shares the same feedback. The power controller waits for the
 shutdown cue as well as stable button release before sleeping.
+
+`AXIO_BUTTON_PRESENT`, `AXIO_SWITCH_PRESENT` and `AXIO_POWER_MODE` select the
+assembly and power authority at compile time. Missing both controls or choosing
+an absent control fails compilation. `qualifyPowerWake()` preserves button
+qualification in button mode; switch mode follows the current LOW/on or
+HIGH/off level after every boot. `preparePowerSleep()` clears stale wake
+sources and arms only `POWER_WAKE_PIN`, using C3 GPIO LOW wake or S3 EXT0 LOW
+wake with its RTC pull-up. The current switch-only assembly reuses D3 (GPIO5 C3 / GPIO4 S3). With both
+controls fitted, switch defaults are GPIO4 C3 / GPIO2 S3.
+
+Switch shutdown skips button release and LED feedback waits. Sensor failures
+continue to communication shutdown rather than restoring the running state;
+communication stop timeout also proceeds to sleep. Final wake-configuration
+failure remains explicit and prevents sleep. Returning the switch to LOW
+during shutdown produces a level wake after sleep entry. No power flag or
+new configuration is stored in NVS. With no button, no button GPIO is read or
+configured; the existing remote calibration entry points remain available.
+The snapshot reports control presence and power mode for dashboard guidance;
+HTTP sleep requests are rejected in switch mode.

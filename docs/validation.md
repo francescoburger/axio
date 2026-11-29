@@ -1,6 +1,45 @@
 # Validation and known limits
 
-For the current power-restoration/reset policy, see
+## Configurable button and switch power control — 25 November 2026
+
+The current assembly uses the maintained switch on the former D3 button pin
+(GPIO5 C3 / GPIO4 S3), with the button absent. LOW means on; HIGH/open means
+deep sleep. Both controls can be configured independently at compile time,
+with a separate power-mode selection when both are fitted. See
+[configuration and wiring](getting-started.md#physical-controls-configuration)
+and [operating behavior](user-guide.md#physical-button-and-sleep).
+
+| Check | Status | Evidence and limits |
+| --- | --- | --- |
+| Final host regression suite | PASS | 121 tests; `.build/power-controls-tests-final.log`; run with local HTTP/UDP sockets allowed |
+| Frozen sources and calibration math | PASS | Existing hash/fixture checks and 1,345 unchanged baseline/core vectors in the full suite |
+| Assembly combinations and invalid configurations | PASS | Compile tests for C3/S3: button only, switch only, both with either mode; reject neither, missing selected control, invalid mode/presence, unsupported/conflicting switch pins |
+| Switch boot gate and runtime | PASS, simulated | C3/S3 with/without button; LOW/HIGH across cold/reset/deep-sleep causes; no hold/release wait; absent button never read/configured; sensor failure; OFF→ON during shutdown |
+| Button compatibility | PASS, simulated | Existing qualification and shutdown tests, also with both controls fitted and switch held LOW |
+| Shutdown fault handling | PASS, simulated | Sensor read failure and communication timeout still reach sleep in switch mode; final wake setup failure remains explicit without sleep; no button/LED waits |
+| Dashboard capabilities and API | PASS, simulated | Switch-only snapshot, remote calibration and `switch_controls_power` sleep rejection over host HTTP |
+| JavaScript syntax and patch whitespace | PASS | `node --check firmware/Axio/web/app.js`; `git diff --check` |
+| Initial restricted host suite | FAIL, environment restriction | Local socket permissions caused one failure and 12 errors in the earlier 120-test suite; `.build/power-controls-tests.log`; authorized reruns passed |
+| Standard build/toolchain gate | FAIL, environment mismatch | Installed Arduino CLI 1.6.0, required 1.5.1; other locked core/library versions pass; `.build/power-controls-c3-compile.log`. No installation or lock change |
+| Supplemental C3 button build | PASS | CLI 1.6.0; 1,151,181 B flash, 111,204 B static RAM; `.build/power-controls-c3-button-cli160.log` |
+| Supplemental C3 switch-only build, D3 | PASS | CLI 1.6.0; 1,150,467 B flash, 111,188 B static RAM; `.build/power-controls-c3-switch-cli160.log` |
+| Supplemental S3 button build | PASS | CLI 1.6.0; 1,036,684 B flash, 121,544 B static RAM; `.build/power-controls-s3-button-cli160.log` |
+| Supplemental S3 switch-only build, D3 | PASS | CLI 1.6.0; 1,036,116 B flash, 121,520 B static RAM; `.build/power-controls-s3-switch-cli160.log` |
+| Build with locked CLI 1.5.1 | NOT RUN | Required CLI version unavailable locally; supplemental builds do not establish locked-toolchain reproducibility |
+| Firmware upload, physical switch/button/LED, power restoration, current and response timing | NOT RUN | No hardware session or upload for this change; GPIO/RTC mocks cannot establish electrical behavior or physical latency |
+| Browser interaction with the new control variants | NOT RUN | JavaScript syntax, host HTTP and generated assets checked; no new browser session |
+
+Supplemental builds used the installed locked ESP32 core/libraries, normal
+board options from `scripts/board_config.sh`, `compiler.cpp.extra_flags` to
+select assembly, and isolated `.build/power-controls-<board>-<mode>-cli160/`
+directories. The existing external OSC library implicit-fallthrough warning
+appears in the button build logs. All builds were compile-only. NVS,
+credentials and immutable historical sources were not changed. No new
+hardware performance or sleep-current claim is made.
+
+## Earlier button power policy
+
+For the button-mode power-restoration/reset policy, see
 [button-only boot validation](button-boot-validation.md). The historical
 hardware results below do not validate this firmware change.
 The implementation is complete and accepted by the user after the S3 upload:

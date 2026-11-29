@@ -6,11 +6,12 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 class Phase4Tests(unittest.TestCase):
     def test_low_wake_mode_and_short_press_rejection(self):
-        for board in ('c3','s3'):
-            with self.subTest(board=board):
-                binary=ROOT/('.build/tests/wake_runtime_'+board)
+        for board,switch in ((board,switch) for board in ('c3','s3') for switch in (0,1)):
+            with self.subTest(board=board,switch=switch):
+                binary=ROOT/(f'.build/tests/wake_runtime_{board}_{switch}')
                 binary.parent.mkdir(parents=True,exist_ok=True)
-                defines=['-DARDUINO_XIAO_ESP32S3'] if board=='s3' else []
+                defines=['-DAXIO_BUTTON_PRESENT=1',f'-DAXIO_SWITCH_PRESENT={switch}','-DAXIO_POWER_MODE=AXIO_POWER_BUTTON']
+                if board=='s3':defines.append('-DARDUINO_XIAO_ESP32S3')
                 result=subprocess.run([shutil.which('c++'),'-std=c++11','-Wall','-Wextra','-Werror',*defines,
                                        '-I',str(ROOT/'tests/stubs/runtime'),'-I',str(ROOT/'firmware/Axio'),
                                        str(ROOT/'tests/wake_runtime_harness.cpp'),

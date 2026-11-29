@@ -73,7 +73,7 @@ template<class Platform> class DashboardService {
       });
       if(!valid||!reader.end()||mask!=3||!confirmed)return fail("confirmation_required");
       if(strcmp(action,"restart")&&strcmp(action,"sleep"))return fail("invalid_action");
-      if(!strcmp(action,"sleep")&&!platform.canSleep())return fail("imu_unavailable");
+      if(!strcmp(action,"sleep")){const char *error=platform.sleepError();if(error)return fail(error);}
       pending=!strcmp(action,"sleep")?Sleep:Restart;
       return json(200,"{\"ok\":true,\"acknowledged\":true,\"completion_verified\":false}");
     }

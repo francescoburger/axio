@@ -6,3 +6,4 @@ captures/
 firmware/Axio/build/
 /axio_codex_ui/
 /debug_requests/
+/.codex/config.toml

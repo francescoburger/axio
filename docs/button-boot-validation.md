@@ -1,5 +1,10 @@
 # Button-only boot validation
 
+This report covers button power mode. The current assembly uses a switch on
+D3 with no button; see the [current control configuration](getting-started.md#physical-controls-configuration)
+and [switch behavior](user-guide.md#physical-button-and-sleep). Its hardware
+validation has not been run.
+
 Implemented on 14 November 2026. Normal operation now requires a physical
 button wake from deep sleep and the existing long-press qualification on both
 XIAO variants. Every other boot defaults to logically off.

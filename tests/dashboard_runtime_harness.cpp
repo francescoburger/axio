@@ -31,6 +31,11 @@ void reset(){resetOscMetrics();tracker.diagnostics=axio::Diagnostics();epoch=uin
 uint64_t window(){return uint64_t(millis())*1000-epoch;}
 int main(int argc,char **argv){
   const bool testButton=argc==2&&!strcmp(argv[1],"--sleep-button-offline");
+  const bool testSwitch=argc==2&&!strncmp(argv[1],"--power-switch-",15);
+  const bool badImu=testSwitch&&!strcmp(argv[1],"--power-switch-bad-imu");
+  const bool switchRace=testSwitch&&!strcmp(argv[1],"--power-switch-race");
+  if(AXIO_POWER_MODE==AXIO_POWER_SWITCH)fakeDeviceControl().switchLevel=0;
+  if(testButton)fakeDeviceControl().switchLevel=0; // An asserted switch cannot override button mode.
   bool apMode=argc==2&&!strcmp(argv[1],"--ap");
   uint32_t clockOffset=apMode?16000:0;
   WiFi.apIp=IPAddress(127,0,0,1); // Same real loopback socket, simulated AP interface.
@@ -45,7 +50,7 @@ int main(int argc,char **argv){
   setupFeedbackLed();startFeedbackLed(millis());
   auto start=std::chrono::steady_clock::now();uint32_t last=0,virtualMs=0;bool ready=false;unsigned connected=0;
   for(;;){
-    auto elapsed=testButton?virtualMs++:std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-start).count();
+    auto elapsed=(testButton||testSwitch)?virtualMs++:std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-start).count();
     fakeMillis()=10000+uint32_t(elapsed)+clockOffset;
     char input[128];int received=read(STDIN_FILENO,input,sizeof(input));
     if(received>0)commands.append(input,received);
@@ -62,6 +67,13 @@ int main(int argc,char **argv){
       if(command=="ENTRY_CONFLICT")fakeMdns().hostname="axio-2";
     }
     if(testButton){fakeDeviceControl().button=((elapsed>=100&&elapsed<200)||(elapsed>=500&&elapsed<6000))?0:1;WiFi.link=0;}
+    else if(testSwitch){
+      fakeDeviceControl().button=((elapsed>=100&&elapsed<200)||elapsed>=500)?0:1;
+      fakeDeviceControl().switchLevel=elapsed>=6000?1:0;
+      if(switchRace&&elapsed>=6010)fakeDeviceControl().switchLevel=0;
+      if(badImu&&elapsed>=5990){Adafruit_I2CDevice::ok=false;tracker.sensor=axio::SensorStatus::ReadError;}
+      WiFi.link=0;
+    }
     else if(apMode)WiFi.link=0;
     else if(fakeSdk().connects>connected){connected=fakeSdk().connects;WiFi.link=WL_CONNECTED;}
     if(dashboardNetworkAllowed())tickConnectivity();
@@ -73,6 +85,21 @@ int main(int argc,char **argv){
       tickOscRuntime(tracker.latest,uint64_t(millis())*1000);
     }
     tickDashboard();
+    if(testSwitch){
+      assert(AXIO_POWER_MODE==AXIO_POWER_SWITCH);
+      if(elapsed<6000)assert(fakeDeviceControl().sleeps==0&&dashboardImuAllowed());
+      if(fakeDeviceControl().sleeps){
+        assert(elapsed>=6000&&elapsed<=6050);
+        assert(tracker.diagnostics.calibrationRequests==(AXIO_BUTTON_PRESENT?1:0));
+        if(!AXIO_BUTTON_PRESENT)assert(fakeDeviceControl().buttonReads==0&&fakeDeviceControl().buttonModes==0);
+        if(!badImu){uint8_t power=0;assert(sensor.powerRead(0x3e,power)&&power==2);}
+        assert(fakeDeviceControl().wakeMode==0&&!dashboardImuAllowed());
+        if(switchRace)assert(fakeDeviceControl().switchLevel==0);
+        assert(fakeDeviceControl().ledHeld&&fakeDeviceControl().ledLevel==!FakeLedActive);
+        std::cout<<"PASS: switch OFF without hold, button release or shutdown animation"<<std::endl;return 0;
+      }
+      assert(elapsed<=6050);continue;
+    }
     if(testButton){
       if(elapsed>=5600&&elapsed<6000){
         uint8_t power=0;assert(sensor.powerRead(0x3e,power)&&power==2);

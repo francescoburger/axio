@@ -5,9 +5,12 @@ namespace axio {
 // Both paths share the sensor suspend, shutdown and GPIO wake sequence.
 template<class Platform> class PowerController {
   Platform &platform;uint32_t since=0,released=0;bool releaseSeen=false,requireRelease=true;
-  uint8_t operation=0;bool sensorChanged=false;
+  uint8_t operation=0;bool sensorChanged=false,switchOff=false;
   enum State {Idle,Restart,WaitRelease,ConfigWait,SuspendWait,Stopping,SleepReleaseWait,RestoreWait,RestoreModeWait,Failed} state=Idle;
   void fail(const char *why,uint32_t now){
+    // A maintained OFF level must also work when the IMU is unavailable.
+    // Preserve the error, but finish shutdown without restoring services.
+    if(switchOff){error=why;state=Stopping;since=now;return;}
     error=why;platform.resume();
     if(sensorChanged){
       bool ok=platform.write(0x3e,0); // NORMAL, then restore the original operation mode.
@@ -21,9 +24,9 @@ template<class Platform> class PowerController {
   bool busy()const{return state!=Idle;}
   bool imuAllowed()const{return state==Idle||state==WaitRelease||state==Restart;}
   const char *status()const{const char *s[]={"idle","restarting","waiting_button_release","sensor_config","sensor_suspend","stopping_communications","waiting_sleep_release","restoring_sensor","restoring_mode","failed"};return s[state];}
-  bool request(bool sleep,uint32_t now,bool waitForRelease=true){
+  bool request(bool sleep,uint32_t now,bool waitForRelease=true,bool fromSwitch=false){
     if(transitioning()||(sleep&&state==Failed))return false;
-    error=nullptr;since=now;requireRelease=waitForRelease;releaseSeen=false;sensorChanged=false;state=sleep?WaitRelease:Restart;return true;
+    error=nullptr;since=now;switchOff=sleep&&fromSwitch;requireRelease=waitForRelease&&!switchOff;releaseSeen=false;sensorChanged=false;state=sleep?WaitRelease:Restart;return true;
   }
   void tick(uint32_t now){
     if(state==Idle||state==Failed)return;
@@ -57,15 +60,24 @@ template<class Platform> class PowerController {
       state=Stopping;since=now;return;
     }
     if(state==Stopping){
-      if(uint32_t(now-since)>=3000){fail("communications_stop_failed",now);return;}
+      if(uint32_t(now-since)>=3000){
+        if(switchOff){error="communications_stop_failed";state=SleepReleaseWait;return;}
+        fail("communications_stop_failed",now);return;
+      }
       if(platform.stop()){
         // Sensor and communications are already off. LOW wake would wake
         // immediately while held; wait here without restarting any service.
         state=SleepReleaseWait;releaseSeen=false;
-        platform.beginSleepFeedback(now);
+        if(!switchOff)platform.beginSleepFeedback(now);
       }return;
     }
     if(state==SleepReleaseWait){
+      if(switchOff){
+        // No button release, stable-release delay or LED animation. A switch
+        // turned back ON during shutdown wakes us immediately after sleep.
+        if(!platform.prepareWake()){error="wake_configuration_failed";state=Failed;return;}
+        platform.sleep();return;
+      }
       if(platform.pressed()){releaseSeen=false;return;}
       if(!releaseSeen){releaseSeen=true;released=now;return;}
       if(uint32_t(now-released)<100)return;

@@ -31,11 +31,14 @@ View the tracker identity, status and discovered peers. This page is the single
 place to edit the global **Tracker ID**, used by OSC `{id}` placeholders and the
 AP name. The individual hardware hostname remains independent of that ID.
 
-**Restart** and **Sleep** require confirmation. Saved settings survive restart;
+**Restart** and, in button mode, **Sleep** require confirmation. Saved settings survive restart;
 the in-memory calibration reference starts again at identity quaternion and
 zero yaw. Sleep is deep sleep rather than an electrical power switch.
-Every reset, including **Restart**, leaves Axio logically off; release the
-physical button and hold it again to resume operation.
+In button mode every reset, including **Restart**, leaves Axio logically off;
+release the physical button and hold it again to resume operation. In switch
+mode Axio restarts while the switch is LOW and stays off while it is HIGH.
+The dashboard hides **Sleep** in switch mode; its API rejects the request with
+`switch_controls_power`, so the switch remains the power control.
 
 The battery header displays measured voltage. A missing measurement is shown as
 `—`. State of charge, charging status and remaining runtime are not estimated.
@@ -53,7 +56,7 @@ and backs off to 5 Hz after errors; this display rate is separate from IMU
 acquisition and OSC transmission.
 
 Place the tracker in the desired reference pose before selecting **Calibration**
-or briefly pressing and releasing the physical button. This replaces the
+or briefly pressing and releasing the physical button, if fitted. This replaces the
 quaternion and yaw references in RAM. It is reference calibration, distinct
 from the BNO055's internal sensor calibration. It is not saved across restart,
 and no automatic reference calibration occurs at boot.
@@ -130,6 +133,15 @@ new OSC sample.
 
 ## Physical button and sleep
 
+Presence and power mode are build options in
+[`hardware_config.h`](../firmware/Axio/hardware_config.h); see the
+[assembly configuration table](getting-started.md#physical-controls-configuration).
+At least one physical control is required to compile. The current defaults
+replace the D3 button with the maintained switch (GPIO5 C3 / GPIO4 S3), with
+no physical button fitted. Switch wiring is still untested on hardware.
+
+In **button power mode**:
+
 - Brief press and release while running: calibrate the reference.
 - Hold for 5 seconds: suspend the sensor and stop communications. The LED then
   flashes three times. Deep sleep starts after both the LED sequence completes
@@ -154,13 +166,38 @@ on release. The sensor's SUSPEND setting is read back before sleep; preparation
 errors prevent normal completion and trigger a recovery attempt. Deep-sleep
 current and exact physical timing have not been independently measured.
 
+In **switch power mode**, the maintained active-LOW switch controls power:
+
+- LOW starts Axio, including from cold power-up, reset and deep sleep; no
+  long-press qualification or stable-release delay is applied.
+- HIGH requests shutdown on the next serviced loop. The sensor's normal
+  CONFIG/SUSPEND sequence and communication shutdown still take time; there
+  is no button release wait or shutdown LED animation.
+- A return to LOW during shutdown causes immediate level-triggered wake after
+  sleep entry and a normal boot. The sensor reference starts at identity/zero.
+- Shutdown also proceeds if the IMU is missing or its suspend operations fail;
+  sensor suspension cannot be guaranteed in that case. Communication shutdown
+  is attempted for up to 3 seconds before sleep proceeds. If wake configuration
+  fails at final sleep entry, the controller remains in `failed` without sleep;
+  recovery requires an external reset after the fault is corrected.
+- A fitted button retains short-press calibration. Long presses do not sleep
+  or calibrate on release. An absent button is never read or configured.
+
+In button mode a fitted switch has no effect on power. With no button fitted,
+only remote reference calibration is available. No switch debounce delay is
+added; contact bounce can cause extra sleep/wake cycles. Firmware off is deep
+sleep, not electrical isolation. Startup and response latency depend on boot,
+loop service and the hardware; these changes have not been tested on a device.
+
 ## LED feedback
 
 | Event | Signal |
 | --- | --- |
 | Startup or accepted wake | One 500 ms pulse after firmware setup completes |
 | Successful reference calibration | Two 100 ms pulses, separated by 100 ms off |
-| Entering deep sleep | Three 100 ms pulses, separated by 100 ms off, after the sensor and communications stop |
+| Entering deep sleep in button mode | Three 100 ms pulses, separated by 100 ms off, after the sensor and communications stop |
+
+Switch shutdown forces the LED off without waiting for this pattern.
 
 Each signal ends with a 100 ms dark interval. The LED is off during normal
 operation and is held at its inactive level for deep sleep. Startup feedback

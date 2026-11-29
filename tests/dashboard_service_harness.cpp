@@ -11,7 +11,7 @@ struct Platform {
   bool sample(char *p,size_t n){snprintf(p,n,"{\"valid\":false}");return true;}
   void battery(char *p,size_t n){snprintf(p,n,"{\"percent\":null}");}
   void powerStatus(char *p,size_t n){snprintf(p,n,"{\"state\":\"idle\"}");}
-  bool busy(){return busyValue;}bool canSleep(){return canSleepValue;}
+  bool busy(){return busyValue;}const char *sleepError(){return canSleepValue?nullptr:"imu_unavailable";}
   const char *osc(const char *,bool){return nullptr;}
   const char *network(const char *,bool apply){if(apply)++networkStage;return nullptr;}
   const char *identity(const char *){++ids;return nullptr;}
@@ -103,5 +103,19 @@ int main(){
   led.feedbackReady=true;led.pressedValue=true;h.tick(1001);
   led.pressedValue=false;h.tick(1010);h.tick(1109);assert(led.slept==0);
   h.tick(1110);assert(led.slept==1&&led.feedbackStarts==1);
+  // Switch OFF works without a sensor, button release, LED animation or a
+  // cooperative radio. Keep errors explicit and do not resume services.
+  SensorPower off;off.failRead=true;off.stopReady=false;
+  off.pressedValue=true;off.feedbackReady=false;
+  axio::PowerController<SensorPower> i(off);
+  assert(i.request(true,0,false,true));i.tick(0);i.tick(1);
+  assert(i.error&&off.slept==0&&off.stopped==1&&off.resumed==0);
+  i.tick(3000);i.tick(3001);
+  assert(off.slept==1&&off.feedbackStarts==0&&off.resumed==0);
+  // A final wake setup failure stays explicit and cannot silently sleep.
+  SensorPower noSwitchWake;axio::PowerController<SensorPower> j(noSwitchWake);
+  j.request(true,0,false,true);j.tick(0);j.tick(25);j.tick(45);j.tick(46);
+  noSwitchWake.wake=false;j.tick(47);j.tick(5000);
+  assert(!strcmp(j.status(),"failed")&&j.error&&noSwitchWake.slept==0&&noSwitchWake.resumed==0);
   puts("PASS");
 }
