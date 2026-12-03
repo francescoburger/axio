@@ -13,6 +13,7 @@
 #include "mdns.h"
 #include "src/core/BnoDevice.h"
 #include "src/core/TrackerState.h"
+#include "src/diagnostics/RecoveryTrace.h"
 #include "src/connectivity/ConnectivityRuntime.h"
 #include "src/connectivity/ConnectivityManager.h"
 #include "src/web/DashboardRuntime.h"
@@ -25,6 +26,8 @@ size_t Adafruit_I2CDevice::lastSize=0;bool Adafruit_I2CDevice::ok=true,Adafruit_
 std::map<std::string,std::vector<uint8_t>> fakeNvs;
 bool failNvs=false,failListener=false;
 axio::TrackerState tracker;uint64_t epoch=10000000;
+axio::RecoveryTrace::Storage traceStorage{};
+axio::RecoveryTrace recoveryTrace(traceStorage);
 axio::RuntimeStatus legacyRuntimeStatus(){axio::RuntimeStatus s;s.wifi=WiFi.status()==WL_CONNECTED;s.ip[0]=127;s.ip[3]=1;s.outPort=16888;return s;}
 bool calibrate(){++tracker.diagnostics.calibrationRequests;calibratedFeedbackLed(millis());return true;}
 void reset(){resetOscMetrics();tracker.diagnostics=axio::Diagnostics();epoch=uint64_t(millis())*1000;}
@@ -46,7 +49,8 @@ int main(int argc,char **argv){
   WiFi.ip=IPAddress(127,0,0,1);
   prepareDashboardFlashInfo();setupConnectivity();setupOscRuntime(calibrate);
   axio::BnoDevice sensor;assert(sensor.begin());tracker.sensor=axio::SensorStatus::Ready;
-  setupDashboard(tracker,sensor,reset,window);
+  recoveryTrace.begin(0,1,false);
+  setupDashboard(tracker,sensor,reset,window,&recoveryTrace);
   setupFeedbackLed();startFeedbackLed(millis());
   auto start=std::chrono::steady_clock::now();uint32_t last=0,virtualMs=0;bool ready=false;unsigned connected=0;
   for(;;){
@@ -61,6 +65,7 @@ int main(int argc,char **argv){
       if(command=="AP"){apMode=true;WiFi.link=0;tickConnectivity();clockOffset+=16000;}
       if(command=="FAIL_NVS")failNvs=true;
       if(command=="OK_NVS")failNvs=false;
+      if(command=="SENSOR_RESTART")recoveryTrace.sensorRestarted();
       if(command=="FAIL_AP_STOP")WiFi.failApStop=true;
       if(command=="OK_AP_STOP")WiFi.failApStop=false;
       if(command=="ENTRY_RUN")for(unsigned i=0;i<2000;++i){clockOffset+=10;fakeMillis()+=10;tickConnectivity();}

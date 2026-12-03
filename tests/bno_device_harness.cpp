@@ -27,6 +27,8 @@ int main() {
   assert(device.readQuaternion(q));
   assert(q.w()==1 && q.x()==-1 && q.y()==32767/16384.0 && q.z()==-2);
   assert(Adafruit_I2CDevice::lastRegister==0x20 && Adafruit_I2CDevice::lastSize==8);
+  payload(0,0,0);
+  assert(!device.readQuaternion(q) && q.w()==1 && device.failure()==axio::Acquisition::ZeroQuaternion);
   imu::Vector<3> v;
   payload(-32768,32767,-1);
   assert(device.readEuler(v) && v.x()==-2048 && v.y()==32767/16.0 && v.z()==-1/16.0);
@@ -41,6 +43,16 @@ int main() {
   assert(!device.readEuler(v) && v.x()==previous);
   assert(!device.readLinear(v) && v.x()==previous);
   assert(!device.readGyro(v) && v.x()==previous);
+  assert(device.failure()==axio::Acquisition::ReadError);
+  Adafruit_I2CDevice::ok=true;
+  Wire.clock=400000;
+  Wire.failBegin=true;
+  assert(device.restartI2c()==axio::I2cRestart::BeginFailed && !device.i2cAvailable());
+  uint8_t reg=0;
+  assert(!device.powerRead(0x3d,reg) && !device.powerWrite(0x3d,0));
+  Wire.failBegin=false;
+  assert(device.restartI2c()==axio::I2cRestart::Ok && device.i2cAvailable());
+  assert(Wire.clock==400000 && Wire.sda==SDA_PIN && Wire.scl==SCL_PIN);
   Adafruit_BNO055::present=false;
   waited=0;
   assert(!device.begin() && waited==0);

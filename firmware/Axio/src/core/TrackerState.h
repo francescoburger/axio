@@ -6,6 +6,7 @@ enum class SensorStatus { Uninitialized, Ready, InitFailed, ReadError };
 struct TrackerState {
   Sample latest;
   SensorStatus sensor = SensorStatus::Uninitialized;
+  bool oscRecoveryPaused = false;
   Diagnostics diagnostics;
   void publish(Sample sample, uint64_t timestamp) {
     sample.timestampUs = timestamp;

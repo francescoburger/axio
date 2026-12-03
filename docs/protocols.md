@@ -119,6 +119,7 @@ session-specific IDs to ignore delayed responses after USB reopening.
 | --- | --- |
 | `PING` | Communication check |
 | `INFO`, `STATUS`, `METRICS` | Identity, state and diagnostic counters/timing |
+| `DEBUG STATUS`, `DEBUG EVENTS [<cursor>]` | Read sensor recovery counters and pages of the recent RTC event log |
 | `CONFIG GET` | Read complete active OSC configuration |
 | `CONFIG VALIDATE <json>` | Validate a complete OSC candidate without applying |
 | `CONFIG APPLY <json>` | Validate, persist and activate OSC configuration |

@@ -17,6 +17,7 @@
 #endif
 #include "../core/BnoDevice.h"
 #include "../core/TrackerState.h"
+#include "../diagnostics/RecoveryTrace.h"
 #include "../power/Battery.h"
 #include "../power/PowerController.h"
 #include "../power/SleepButton.h"
@@ -33,6 +34,7 @@
 #endif
 namespace {
 axio::TrackerState *tracker=nullptr;axio::BnoDevice *sensor=nullptr;
+axio::RecoveryTrace *recoveryLog=nullptr;
 void (*resetMetricsCallback)()=nullptr;uint64_t (*windowCallback)()=nullptr;
 axio::Battery measuredBattery;
 #if AXIO_BUTTON_PRESENT
@@ -130,7 +132,9 @@ struct Platform {
     bool apActive=(WiFi.getMode()&WIFI_AP)&&WiFi.AP.started()&&uint32_t(WiFi.softAPIP())!=0;
     uint8_t mac[6]={};esp_wifi_get_mac(WIFI_IF_STA,mac);
     w.add("{\"device\":{\"id\":\"%s\",\"mac\":\"%02X:%02X:%02X:%02X:%02X:%02X\",\"ip\":",c.id,mac[0],mac[1],mac[2],mac[3],mac[4],mac[5]);ip(w,boundAp?WiFi.softAPIP():WiFi.localIP());
-    w.add(",\"hostname\":\"%s.local\",\"ap_ssid\":\"%s\",\"board\":\"%s\",\"version\":\"4.0.0-dev\",\"osc_status\":\"%s\"},",discoveryHostname(),apSsid(),AXIO_BOARD_NAME,configurationError?"Configuration error":connected&&!(WiFi.getMode()&WIFI_AP)?"Active":"Suspended");
+    const char *oscStatus=configurationError?"Configuration error":tracker->oscRecoveryPaused?"Muted after fault":
+                          connected&&!(WiFi.getMode()&WIFI_AP)?"Active":"Suspended";
+    w.add(",\"hostname\":\"%s.local\",\"ap_ssid\":\"%s\",\"board\":\"%s\",\"version\":\"4.0.0-dev\",\"osc_status\":\"%s\"},",discoveryHostname(),apSsid(),AXIO_BOARD_NAME,oscStatus);
     w.add("\"controls\":{\"button_present\":%s,\"switch_present\":%s,\"power_mode\":\"%s\"},",AXIO_BUTTON_PRESENT?"true":"false",AXIO_SWITCH_PRESENT?"true":"false",AXIO_POWER_MODE==AXIO_POWER_SWITCH?"switch":"button");
     w.add("\"status\":{\"wifi_connected\":%s,\"imu\":\"%s\"},\"osc\":",connected?"true":"false",sensorStatus());
     w.raw([&](char *p,size_t n){return axio::osc::serialize(c,p,n);});
@@ -147,6 +151,7 @@ struct Platform {
     const uint64_t window=windowCallback(),oscWindow=oscWindowUs();
     w.add("]},\"diagnostics\":{\"uptime\":\"%llu s\",\"heap_free\":\"%u B\",\"heap_min\":\"%u B\",\"flash_used\":\"%u B\",\"flash_partition\":%u,",(unsigned long long)(esp_timer_get_time()/1000000),ESP.getFreeHeap(),ESP.getMinFreeHeap(),cachedFlashSize,cachedFlashPartition);
     if(window)w.add("\"imu_hz\":%.4f,",double(d.acquired)*1e6/double(window));else w.add("\"imu_hz\":null,");
+    w.add("\"sensor_restarts\":%lu,",recoveryLog?(unsigned long)recoveryLog->sensorRestarts():0UL);
     if(oscWindow)w.add("\"osc_hz\":%.4f,",double(oscDatagrams())*1e6/double(oscWindow));else w.add("\"osc_hz\":null,");
     w.add("\"max_interval_us\":%llu,\"samples\":%llu,\"datagrams\":%llu,\"udp_errors\":%llu,\"destinations\":%u,\"wifi_mode\":\"%s\",\"mdns\":\"%s\",\"reconnects\":%llu,\"largest_block\":\"%u B\",\"http_bind_failures\":%llu},\"configuration_error\":",(unsigned long long)d.maxIntervalUs,(unsigned long long)d.acquired,(unsigned long long)oscDatagrams(),(unsigned long long)oscErrors(),c.destCount,WiFi.getMode()&WIFI_AP?"APSTA":"STA",discoveryState(),(unsigned long long)connectivityReconnects(),heap_caps_get_largest_free_block(MALLOC_CAP_8BIT),(unsigned long long)httpFailures);
     if(configurationError)w.quote(configurationError);else w.add("null");w.add("}");return w.ok;
@@ -157,8 +162,10 @@ axio::connectivity::ProvisioningSocket dashboardSocket;
 axio::DashboardHttp<decltype(dashboardSocket),decltype(service)> http(dashboardSocket,service);
 void closeServer(){http.close();serving=false;tried=false;setApHttpStatus(false);}
 }
-void setupDashboard(axio::TrackerState &state,axio::BnoDevice &device,void (*reset)(),uint64_t (*window)()){
+void setupDashboard(axio::TrackerState &state,axio::BnoDevice &device,void (*reset)(),uint64_t (*window)(),
+                    axio::RecoveryTrace *trace){
   tracker=&state;sensor=&device;resetMetricsCallback=reset;windowCallback=window;
+  recoveryLog=trace;
   setApHttpClose(closeServer);
   uint8_t entropy[16];esp_fill_random(entropy,sizeof(entropy));
   const char *digits="0123456789abcdef";for(unsigned i=0;i<16;++i){sessionToken[2*i]=digits[entropy[i]>>4];sessionToken[2*i+1]=digits[entropy[i]&15];}sessionToken[32]=0;
@@ -201,13 +208,20 @@ void tickDashboard(bool allowWork){
   bool eligible=communicationsOff?false:ap?(WiFi.AP.started()&&uint32_t(ipAddress)!=0):(WiFi.status()==WL_CONNECTED&&uint32_t(ipAddress)!=0);
   uint32_t address=uint32_t(ipAddress),now=millis();
   if(serving&&(!eligible||address!=boundIp||ap!=boundAp))closeServer();
-  if(!eligible||!allowWork)return;
+  if(!eligible||!allowWork){
+    if(recoveryLog)recoveryLog->observeHttp(esp_timer_get_time(),eligible,serving);
+    return;
+  }
   if(!serving&&(!tried||uint32_t(now-lastBind)>=1000)){
     tried=true;lastBind=now;uint8_t bytes[]={ipAddress[0],ipAddress[1],ipAddress[2],ipAddress[3]};
     serving=dashboardSocket.open(bytes,AXIO_DASHBOARD_HTTP_PORT);boundIp=address;boundAp=ap;if(!serving)++httpFailures;
     setApHttpStatus(ap&&serving,ap&&!serving);
   }
-  if(serving)http.tick(now);
+  if(recoveryLog)recoveryLog->observeHttp(esp_timer_get_time(),eligible,serving);
+  if(serving){
+    http.tick(now);
+    if(recoveryLog)recoveryLog->httpTick(esp_timer_get_time());
+  }
 }
 
 bool dashboardNetworkAllowed(){return !powerController.transitioning();}

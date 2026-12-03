@@ -124,12 +124,27 @@ Refresh system, sensor, OSC and network metrics on demand. **Detailed Metrics**
 exposes additional counters. **Reset Metrics** requires confirmation and clears
 resettable counters while keeping saved settings and the calibration reference.
 Boot-lifetime values such as minimum heap have a different scope.
+**Sensor Restarts (This Session)** counts acknowledged software resets of
+the BNO055 that passed the sensor boot check. The count survives a software
+restart of the tracker and resets on the next power session. Reset Metrics
+leaves this count and the recovery event log available.
 
 An IMU state of `init_failed` means sensor initialization failed; a board
 without a BNO055 can still serve the dashboard and participate in discovery.
 On a read error, the last valid sample remains available with an explicit error
-state; its timestamp and sequence do not advance. Stale data is not sent as a
-new OSC sample.
+state. The dashboard keeps the last valid timestamp and sequence. A confirmed
+fault temporarily pauses OSC while Axio restarts I²C and attempts to recover
+the sensor. OSC resumes when recovery is verified and a complete new sample
+arrives. The switch build can restart the tracker once per power session when
+local recovery fails.
+
+The USB recovery log holds the latest 64 events in RTC memory. It can survive
+software restart and deep sleep while that memory has power. Export the log
+with the read-only collector:
+
+```sh
+.venv/bin/python -B tools/axio_debug_log.py --port /dev/cu.usbmodemXXXX --output captures/axio-recovery.json
+```
 
 ## Physical button and sleep
 
