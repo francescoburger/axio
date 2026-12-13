@@ -104,6 +104,12 @@ ID is replaced with the current global ID.
 
 ## Network
 
+Turn off **Automatically connect to saved Wi-Fi networks** and select
+**Apply** to disconnect Axio from the current Wi-Fi network. Axio keeps its
+saved networks, passwords and priorities and uses its protected access point,
+including after a restart. Join `Axio-<Tracker ID>` and open
+`http://192.168.4.1/` to turn auto-connect back on and apply the change.
+
 Save up to eight networks and order them from highest to lowest priority. Saved
 passwords are not prefilled. Leaving a saved password untouched preserves it;
 explicitly clearing a STA password selects an open network. Renaming or

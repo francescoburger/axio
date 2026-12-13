@@ -37,6 +37,7 @@ class ConnectivityTests(unittest.TestCase):
     def test_connection_loss_and_recovery(self):self.run_case('reconnect')
     def test_invalid_credentials_and_capacity(self):self.run_case('invalid')
     def test_nvs_write_commit_readback_corruption_and_reboot(self):self.run_case('persistence')
+    def test_existing_wifi_journals_default_to_auto_connect(self):self.run_case('previous-formats')
     def test_migration_failure_sdk_preserved_empty_saved_list(self):self.run_case('migration')
 
     def commands(self,commands):
@@ -66,6 +67,36 @@ class ConnectivityTests(unittest.TestCase):
         self.assertEqual(rows[1]['error'],'persistence_failed')
         self.assertEqual(rows[0]['data'],rows[2]['data']);self.assertEqual(rows[0]['data'],rows[3]['data'])
         self.assertTrue(all(not r['ok'] for r in rows[4:]))
+
+    def test_usb_auto_connect_persists_and_preserves_saved_networks(self):
+        returned=self.commands([
+            '@TICK','@UP','AXIO 1 WIFI GET','AXIO 2 STATUS',
+            '@FAIL_NVS','AXIO 3 WIFI AUTO OFF','@TICK','AXIO 4 STATUS','@OK_NVS',
+            'AXIO 5 WIFI AUTO OFF','@TICK','AXIO 6 STATUS','@DISC_ADVANCE','AXIO 7 STATUS',
+            '@REBOOT','@DISC_ADVANCE','@TICK','AXIO 8 WIFI GET','AXIO 9 STATUS',
+            'AXIO 10 WIFI AUTO ON','@TIMEOUT','@TICK','@TICK','@UP',
+            'AXIO 11 WIFI GET','AXIO 12 STATUS',
+        ])
+        rows={int(row['id']):row for row in returned}
+        self.assertTrue(all(row['ok'] for key,row in rows.items() if key!=3),rows)
+        self.assertEqual(rows[3]['error'],'persistence_failed')
+        initial=rows[2]['data']['connectivity']
+        self.assertTrue(initial['sta_connected'])
+        self.assertTrue(rows[4]['data']['connectivity']['sta_connected'])
+        for i in (6,7,9):
+            disabled=rows[i]['data']['connectivity']
+            self.assertFalse(disabled['auto_connect'])
+            self.assertFalse(disabled['sta_connected'])
+            self.assertTrue(disabled['ap_active'])
+            self.assertEqual(disabled['sta'],'disabled')
+            self.assertEqual(disabled['attempts'],initial['attempts'])
+        self.assertLess(rows[6]['data']['connectivity']['offline_ms'],15000)
+        self.assertEqual(rows[8]['data'],dict(rows[1]['data'],auto_connect=False))
+        self.assertEqual(rows[11]['data'],rows[1]['data'])
+        resumed=rows[12]['data']['connectivity']
+        self.assertTrue(resumed['sta_connected'])
+        self.assertFalse(resumed['ap_active'])
+        self.assertGreater(resumed['attempts'],initial['attempts'])
 
     def test_osc_sta_suspension_rebind_ip_and_recovery(self):
         rows=self.commands(['@TICK','AXIO 1 METRICS','@UP','@TICK','AXIO 2 METRICS',

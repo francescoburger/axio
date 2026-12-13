@@ -79,6 +79,35 @@ void persistence(){
   Store fresh;Journal<Store> freshJournal(fresh);assert(freshJournal.save(config()));assert(freshJournal.save(a));s=fresh;
   s.slots[s.selector&1][20]^=1;Journal<Store> fallback(s);assert(fallback.load(out));assert(out.networks[0].priority==1);
 }
+void previousFormats(){
+  Config original=config();
+  original.autoConnect=false;
+  strcpy(original.apPassword,"test-ap-password");
+  for (unsigned version : {1u,2u}) {
+    Store store;
+    Journal<Store> writer(store);
+    assert(writer.save(original));
+    auto &bytes=store.slots[store.selector&1];
+    bytes.resize(17+MaxNetworks*99+(version==2?64:0));
+    bytes[3]=uint8_t('0'+version);
+    const uint32_t length=bytes.size()-16;
+    const uint32_t checksum=crc(bytes.data()+16,length);
+    for (unsigned i=0;i<4;++i) {
+      bytes[8+i]=uint8_t(length>>(8*i));
+      bytes[12+i]=uint8_t(checksum>>(8*i));
+    }
+
+    Config loaded;
+    Journal<Store> reader(store);
+    assert(reader.load(loaded)&&loaded.autoConnect&&loaded.count==original.count);
+    assert(!strcmp(loaded.apPassword,version==2?original.apPassword:""));
+    for (unsigned i=0;i<loaded.count;++i) {
+      assert(!strcmp(loaded.networks[i].ssid,original.networks[i].ssid));
+      assert(!strcmp(loaded.networks[i].password,original.networks[i].password));
+      assert(loaded.networks[i].priority==original.networks[i].priority);
+    }
+  }
+}
 void migration(){
   Store s;Driver d;Journal<Store> j(s);ConnectivityManager<Driver,decltype(j)> m(d,j);WifiNetwork n=net("old");
   s.failCommit=true;m.begin(&n,0);assert(!strcmp(m.source,"legacy_volatile"));m.tick(0);assert(d.tries.back()=="old");
@@ -89,6 +118,6 @@ void migration(){
   Config empty;assert(!rr.apply(empty,40));Journal<Store> je(s);ConnectivityManager<Driver,decltype(je)> e(d,je);e.begin(&n,50);assert(e.get().count==0);
 }
 int main(int argc,char **argv){assert(argc==2);std::string s=argv[1];
-  if(s=="priority")priority();else if(s=="timing")timing();else if(s=="reconnect")reconnect();else if(s=="invalid")invalid();else if(s=="persistence")persistence();else if(s=="migration")migration();else return 2;
+  if(s=="priority")priority();else if(s=="timing")timing();else if(s=="reconnect")reconnect();else if(s=="invalid")invalid();else if(s=="persistence")persistence();else if(s=="previous-formats")previousFormats();else if(s=="migration")migration();else return 2;
   puts("PASS");
 }

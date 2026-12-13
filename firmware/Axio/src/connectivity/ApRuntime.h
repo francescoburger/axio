@@ -2,7 +2,7 @@
 #include <stddef.h>
 #include <stdint.h>
 void setupApRuntime();
-void tickApRuntime(bool sta,uint32_t offlineMs);
+void tickApRuntime(bool sta,uint32_t offlineMs,bool startImmediately);
 bool apRuntimeCommand(const char *id,char *command,char *out);
 void apRuntimeJson(char *out,size_t cap);
 

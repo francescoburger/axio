@@ -85,12 +85,31 @@ class DashboardRuntimeTests(DashboardHttpCase,unittest.TestCase):
         state=self.snapshot();self.assertEqual(state['device']['id'],'123456789abc');self.assertEqual(state['osc']['schema'],2)
         self.assertEqual(state['diagnostics']['sensor_restarts'],0)
         self.assertIn('Sensor Restarts (This Session)',self.get('/app.js')[1])
+        self.assertIn('Automatically connect to saved Wi-Fi networks',self.get('/app.js')[1])
         self.assertEqual(state['network']['networks'][0]['ssid_hex'],b'old-ssid'.hex())
         self.assertIsNone(state['network']['entry_point'])
         self.assertNotIn('secret-migration',json.dumps(state))
         code,sample=self.get('/api/sample');self.assertEqual(code,200);self.assertTrue(sample['valid']);self.assertLess(sample['axWorld'],-1)
         code,cached=self.get('/api/sample');self.assertEqual(code,200);self.assertEqual(cached['sequence'],sample['sequence'])
         time.sleep(1.1);battery=self.get('/api/battery')[1];self.assertAlmostEqual(battery['voltage'],3.9);self.assertIsNone(battery['percent'])
+    def test_auto_connect_can_be_disabled_over_sta_and_reenabled_over_ap(self):
+        before=self.wait_snapshot(lambda s:s['network']['connected'])['network']
+        self.assertTrue(before['auto_connect'])
+        disable={'revision':before['revision'],'auto_connect':False}
+        self.assertEqual(self.post('/api/network/validate',disable)[0],200)
+        self.assertTrue(self.snapshot()['network']['auto_connect'])
+        self.assertEqual(self.post('/api/network/apply',dict(disable,auto_connect='off'))[0],400)
+        self.assertEqual(self.post('/api/network/apply',disable)[0],200)
+        disabled=self.wait_snapshot(lambda s:s['network']['ap_active'] and not s['network']['connected'])['network']
+        self.assertFalse(disabled['auto_connect'])
+        self.assertEqual(disabled['networks'],before['networks'])
+        self.assertEqual(self.post('/api/network/apply',disable)[1]['error'],'network_changed_reload')
+        enable={'revision':disabled['revision'],'auto_connect':True}
+        self.assertEqual(self.post('/api/network/apply',enable)[0],200)
+        enabled=self.wait_snapshot(lambda s:s['network']['connected'] and not s['network']['ap_active'])['network']
+        self.assertTrue(enabled['auto_connect'])
+        self.assertEqual(enabled['networks'],before['networks'])
+
     def test_validate_apply_identity_and_rejected_global_id(self):
         state=self.snapshot();draft=copy.deepcopy(state['osc']);draft['editor']['interval_ms']=13
         draft['calibration_address']='/cal';draft['ack'].update(enabled=True,address='/calok')

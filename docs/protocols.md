@@ -125,7 +125,8 @@ session-specific IDs to ignore delayed responses after USB reopening.
 | `CONFIG APPLY <json>` | Validate, persist and activate OSC configuration |
 | `CALIBRATION` (`TARE` alias) | Change quaternion and yaw references in RAM |
 | `DIAG RESET` | Reset diagnostic windows; preserve settings/reference |
-| `WIFI GET` | Read SSID hex and priority without passwords |
+| `WIFI GET` | Read `auto_connect`, SSID hex and priority without passwords |
+| `WIFI AUTO ON`, `WIFI AUTO OFF` | Persist automatic STA connection policy without replacing the saved networks |
 | `WIFI SET <priority> <ssid_hex> <password_hex-or-dash>` | Save/update a network; `-` means open STA |
 | `WIFI DELETE <ssid_hex>` | Remove the selected saved network |
 | `AP CREDENTIALS` | Explicit USB read of AP SSID and password |
@@ -135,7 +136,8 @@ session-specific IDs to ignore delayed responses after USB reopening.
 Wi-Fi priorities are 0–255, with larger values tried first; ties preserve
 insertion order. SSIDs are 1–32 bytes. Hex is transport encoding, not encryption.
 STA passwords can be empty, 8–63 printable ASCII characters or a 64-digit hex
-PSK. SET/DELETE commit before activation and may interrupt connectivity.
+PSK. Wi-Fi changes commit before activation and may interrupt connectivity.
+Turning auto-connect off disconnects STA and starts the fallback AP.
 The AP always requires WPA2. Credential reads are not part of periodic status.
 
 IMU rates come from acquisition counters/time windows. Engine `udp_attempts`
@@ -161,10 +163,14 @@ not a public cloud API. Network changes can disconnect the client after commit.
 | GET `/api/power` | Power transition state, errors and wake cause |
 | POST `/api/identity` | Save the global Tracker ID |
 | POST `/api/osc/validate`, `/api/osc/apply` | Validate or persist/activate OSC settings |
-| POST `/api/network/validate`, `/api/network/apply` | Validate or persist/activate networks and AP password |
+| POST `/api/network/validate`, `/api/network/apply` | Validate or persist/activate networks, the AP password and auto-connect |
 | POST `/api/command` | Restricted calibration/diagnostics commands |
 | POST `/api/control` | Confirmed Restart/Sleep with response before transition |
 
 Network updates carry a revision and original record references to preserve
-unchanged secrets and reject stale edits. HTTP is served by one connection at
-a time; concurrent-client timeouts are a [known accepted limit](validation.md).
+unchanged secrets and reject stale edits. The snapshot reports the current
+setting in `network.auto_connect`. Send the current `revision` and an
+`auto_connect` boolean to update this setting alone. A network-list update
+that omits `auto_connect` keeps the saved setting. HTTP is served by one
+connection at a time; concurrent-client timeouts are a
+[known accepted limit](validation.md).

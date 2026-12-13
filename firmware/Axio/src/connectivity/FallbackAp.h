@@ -57,16 +57,16 @@ template<class Driver> class FallbackAp {
     }
     if(!driver.enabled())stopTried=false;
   }
-  void tick(bool sta,uint32_t offlineMs,uint32_t now) {
+  void tick(bool sta,uint32_t offlineMs,uint32_t now,bool startImmediately=false) {
     if(sta||!provisioned){close(now);return;}
     if(driver.started()) {pending=false;driver.pollPortal(now);return;}
     if(pending){
       if(uint32_t(now-attempted)<StartMs)return;
       driver.closePortal();driver.stop();pending=false;++failures;reason="ap_start_timeout";return;
     }
-    if(offlineMs<FallbackMs||(tried&&uint32_t(now-attempted)<RetryMs))return;
+    if((!startImmediately&&offlineMs<FallbackMs)||(tried&&uint32_t(now-attempted)<RetryMs))return;
     attempted=now;tried=true;lastFallbackMs=offlineMs;
-    if(driver.start()){pending=true;++starts;reason="fallback_timeout";}
+    if(driver.start()){pending=true;++starts;reason=startImmediately?"sta_disabled":"fallback_timeout";}
     else {++failures;reason="ap_start_failed";driver.closePortal();driver.stop();}
   }
 };

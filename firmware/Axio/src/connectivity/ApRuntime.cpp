@@ -57,7 +57,9 @@ void setupApRuntime(){
   fallback.provisioned=identity&&credentials.ready&&driver.arm();
   if(!identity)driver.error="ap_identity_failed";
 }
-void tickApRuntime(bool sta,uint32_t offlineMs){fallback.tick(sta,offlineMs,uint32_t(millis()));}
+void tickApRuntime(bool sta,uint32_t offlineMs,bool startImmediately){
+  fallback.tick(sta,offlineMs,uint32_t(millis()),startImmediately);
+}
 bool apRuntimeCommand(const char *id,char *command,char *out){
   if(!strcmp(command,"AP CREDENTIALS")){
     if(!credentials.ready)axio::SerialProtocol::reply(out,id,credentials.error?credentials.error:"ap_credentials_unavailable");
