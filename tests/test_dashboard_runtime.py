@@ -146,7 +146,7 @@ class DashboardApTests(DashboardHttpCase,unittest.TestCase):
 
     def test_same_assets_all_tabs_apis_host_token_and_sta_ap_transitions(self):
         ap=self.snapshot();self.assertTrue(ap['network']['ap_active']);self.assertFalse(ap['network']['connected'])
-        self.assertEqual(ap['device']['osc_status'],'Suspended');self.assertIsNone(ap['network']['gateway'])
+        self.assertEqual(ap['device']['osc_status'],'Active');self.assertIsNone(ap['network']['gateway'])
         self.assertNotIn('secret-migration',json.dumps(ap))
         assets={path:self.get(path) for path in ('/','/style.css','/app.js')}
         for page in ('overview','motion','osc','network','diagnostics'):
@@ -168,7 +168,8 @@ class DashboardApTests(DashboardHttpCase,unittest.TestCase):
         still_ap=self.wait_snapshot(lambda s:s['network']['connected'])
         self.assertTrue(still_ap['network']['ap_active']);self.assertEqual(still_ap['device']['osc_status'],'Suspended')
         self.radio('OK_AP_STOP')
-        sta=self.wait_snapshot(lambda s:not s['network']['ap_active'] and s['network']['connected'])
+        sta=self.wait_snapshot(lambda s:not s['network']['ap_active'] and s['device']['osc_status']=='Active')
+        self.assertTrue(sta['network']['connected'])
         self.assertEqual(sta['device']['osc_status'],'Active')
         self.assertEqual(sta['osc'],config)
         self.assertEqual(self.request('GET','/',headers={'Host':sta['device']['hostname']})[0],200)

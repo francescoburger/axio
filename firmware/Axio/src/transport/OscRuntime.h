@@ -4,6 +4,7 @@ void setupOscRuntime(bool (*calibrate)());
 void tickOscRuntime(const axio::Sample &sample,uint64_t now);
 void pollOscRuntime();
 bool calibrateOscRuntime();
+bool oscRuntimeCanSend();
 bool oscConfigCommand(const char *id,char *command,char *out);
 void resetOscMetrics();
 axio::RuntimeStatus oscRuntimeStatus();

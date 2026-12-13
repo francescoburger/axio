@@ -133,7 +133,7 @@ struct Platform {
     uint8_t mac[6]={};esp_wifi_get_mac(WIFI_IF_STA,mac);
     w.add("{\"device\":{\"id\":\"%s\",\"mac\":\"%02X:%02X:%02X:%02X:%02X:%02X\",\"ip\":",c.id,mac[0],mac[1],mac[2],mac[3],mac[4],mac[5]);ip(w,boundAp?WiFi.softAPIP():WiFi.localIP());
     const char *oscStatus=configurationError?"Configuration error":tracker->oscRecoveryPaused?"Muted after fault":
-                          connected&&!(WiFi.getMode()&WIFI_AP)?"Active":"Suspended";
+                          oscRuntimeCanSend()?"Active":"Suspended";
     w.add(",\"hostname\":\"%s.local\",\"ap_ssid\":\"%s\",\"board\":\"%s\",\"version\":\"4.0.0-dev\",\"osc_status\":\"%s\"},",discoveryHostname(),apSsid(),AXIO_BOARD_NAME,oscStatus);
     w.add("\"controls\":{\"button_present\":%s,\"switch_present\":%s,\"power_mode\":\"%s\"},",AXIO_BUTTON_PRESENT?"true":"false",AXIO_SWITCH_PRESENT?"true":"false",AXIO_POWER_MODE==AXIO_POWER_SWITCH?"switch":"button");
     w.add("\"status\":{\"wifi_connected\":%s,\"imu\":\"%s\"},\"osc\":",connected?"true":"false",sensorStatus());

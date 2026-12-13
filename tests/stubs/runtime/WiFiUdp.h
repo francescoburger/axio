@@ -12,16 +12,28 @@ struct UdpState {
   std::map<const void *,uint32_t> bound;
   std::deque<Incoming> incoming;
   std::vector<uint8_t> lastSent;
+  uint32_t lastDestination=0;
+  uint16_t lastLocalPort=0, lastDestinationPort=0;
 };
 inline UdpState &fakeUdp(){static UdpState s;return s;}
 struct WiFiUDP {
   uint16_t localPort=0;std::vector<uint8_t> rx,tx;
+  IPAddress destination{0,0,0,0};
+  uint16_t destinationPort=0;
   int begin(unsigned port){return begin(IPAddress(0,0,0,0),port);}
   int begin(IPAddress ip,unsigned port){if(fakeUdp().failAll||(failListener&&port==12345))return 0;localPort=port;fakeUdp().bound[this]=uint32_t(ip);++fakeUdp().begins;return 1;}
   void stop(){fakeUdp().bound.erase(this);localPort=0;rx.clear();}
-  int beginPacket(IPAddress,unsigned){tx.clear();return 1;}
+  int beginPacket(IPAddress ip,unsigned port){destination=ip;destinationPort=port;tx.clear();return 1;}
   size_t write(const uint8_t *data,size_t size){tx.insert(tx.end(),data,data+size);return size;}
-  int endPacket(){++fakeUdp().sends;fakeUdp().lastSent=tx;return 1;}
+  int endPacket(){
+    auto &state=fakeUdp();
+    ++state.sends;
+    state.lastSent=tx;
+    state.lastLocalPort=localPort;
+    state.lastDestination=destination;
+    state.lastDestinationPort=destinationPort;
+    return 1;
+  }
   int parsePacket(){
     ++fakeUdp().polls;if(!rx.empty()||!localPort)return 0;
     for(auto it=fakeUdp().incoming.begin();it!=fakeUdp().incoming.end();++it){

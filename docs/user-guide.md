@@ -9,9 +9,10 @@ to try saved networks.
 
 Join the AP named `Axio-<Tracker ID>` and open `http://192.168.4.1/` manually.
 The default password is `12345678`; a previously saved AP password takes
-precedence. The full dashboard is available over AP. OSC and mDNS are suspended
-while AP is enabled. The AP closes after STA connects, so the browser may need
-to reconnect using the device's LAN IP or hostname.
+precedence. The full dashboard and outbound OSC are available over the AP.
+mDNS is available in STA-only mode. Axio closes the AP when it connects to a
+saved Wi-Fi network and obtains an IPv4 address. Reconnect to that Wi-Fi
+network and open the dashboard using Axio's LAN IP or hostname.
 
 On the same LAN, open `http://axio.local/`. With several trackers, one device
 owns this common entry point; it may be a different tracker from the one you
@@ -67,9 +68,11 @@ and [baseline mathematics](baseline-v1.1.md) for the exact conventions.
 
 ## OSC
 
-Add the receiving computer's numeric LAN IPv4 address and UDP port under
-**Destinations**. All destinations receive all configured messages. A loopback
-default is not a route to your computer; replace it with an actual destination.
+Add the receiving computer's numeric IPv4 address and UDP port under
+**Destinations**. Use the computer's AP-side address during fallback and its
+LAN address after Axio joins a saved Wi-Fi network. Update the destination if
+the address changes and keep the receiver listening on the configured UDP
+port. The OSC stream can pause during the change.
 The current implementation permits up to eight destinations; this is a
 provisional resource bound, not a benchmarked capacity guarantee.
 
@@ -91,7 +94,8 @@ UDP port through the host firewall where needed.
 Under **Advanced**, set the listener port, calibration address and optional
 calibration acknowledgement address/destination. The default listener is 16889
 and the default command address is `/calibration`. Existing saved `/tare`
-addresses remain supported. See [calibration over OSC](protocols.md#osc-calibration).
+addresses remain supported. Incoming OSC calibration commands require STA-only
+mode. See [calibration over OSC](protocols.md#osc-calibration).
 
 The existing **Configuration Files** controls handle OSC editor JSON: Import
 loads a validated draft and still requires Apply; Export downloads the draft.

@@ -15,13 +15,14 @@ for monitoring, network setup and OSC configuration.
    WPA2 fallback access point and open `http://192.168.4.1/`.
    The default AP password is `12345678`.
 3. On the same LAN, open `http://axio.local/`.
-4. In **OSC**, set the receiving computer's LAN IPv4 address and UDP port,
-   choose the data fields and send interval, then select **Validate** and **Apply**.
+4. In **OSC**, set the receiving computer's IPv4 address and UDP port on the
+   network it shares with Axio. Choose the data fields and send interval, then
+   select **Validate** and **Apply**.
 
 The dashboard runs entirely on the device, without a cloud service or external
-web assets. It has no user authentication on the LAN. OSC is suspended while
-the fallback AP is active. The [user guide](docs/user-guide.md) covers the five
-pages, calibration, the physical button and connection recovery.
+web assets. It has no user authentication on the LAN. Axio sends OSC over the
+fallback AP or the saved Wi-Fi network. The [user guide](docs/user-guide.md)
+covers the five pages, calibration, the physical button and connection recovery.
 
 The [feedback LED](docs/user-guide.md#led-feedback) signals startup, successful
 reference calibration and deep sleep. It uses the onboard GPIO21 user LED on

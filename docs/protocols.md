@@ -83,8 +83,8 @@ are specified in [V1.1 baseline](baseline-v1.1.md).
 
 ## OSC calibration
 
-Send a single OSC message to the configured listener port and calibration
-address. Zero arguments, a single int32 trigger or a single finite float32
+In STA-only mode, send a single OSC message to the configured listener port and
+calibration address. Zero arguments, a single int32 trigger or a single finite float32
 trigger are accepted; the trigger value does not set the reference. Bundles,
 pattern addresses and additional arguments are not accepted.
 Default port: **16889**, default address: **`/calibration`**.
@@ -140,6 +140,9 @@ The AP always requires WPA2. Credential reads are not part of periodic status.
 
 IMU rates come from acquisition counters/time windows. Engine `udp_attempts`
 and `udp_queued` measure local send attempts/acceptance, not network delivery.
+`suspended_ap` counts OSC ticks while AP is enabled and no socket is ready
+to send. `listener_failures` counts failed UDP socket binds on either interface.
+`listening` reports STA-only OSC command reception.
 Discovery and connectivity counters have boot-lifetime scopes separate from
 resettable IMU/OSC windows. See [measurement rules](benchmarks.md).
 

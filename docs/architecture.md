@@ -68,7 +68,10 @@ STA attempts follow priority and insertion order, with a 10 s attempt budget,
 disconnect confirmation, settling time and exponential backoff up to 30 s.
 There is no periodic application scan or RSSI-based preemption. The fallback
 AP is requested after 15 s offline, retains WPA2 and closes after STA connects.
-OSC requires STA IPv4 and disabled AP mode.
+OSC uses one active UDP socket. In fallback, it binds to the AP's IPv4 address
+with an ephemeral source port. When STA obtains an IPv4 address, OSC can pause
+until the AP closes and the socket binds to the STA address and configured
+listener port. OSC command reception runs only in STA-only mode.
 
 `setupConnectivity()` sets Wi-Fi station modem power saving before STA starts.
 In `firmware/Axio/src/connectivity/ConnectivityRuntime.cpp`, use

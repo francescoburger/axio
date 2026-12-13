@@ -22,8 +22,70 @@ struct Platform {
   void resetMetrics(){resetOscMetrics();}
   void metricsJson(char *out,size_t cap){oscMetricsJson(out,cap);}
 };
+void testApTransition() {
+  using namespace axio::osc;
+  Config config;
+  setPreset("Custom", config);
+  const IPAddress receiver(192,168,4,50);
+  for (unsigned i = 0; i < 4; ++i) config.destinations[0].ip[i] = receiver[i];
+  config.destinations[0].port = 9000;
+  auto apply = [&]() {
+    char json[MaxConfig+1], command[MaxConfig+20], out[axio::SerialProtocol::MaxReply];
+    assert(serialize(config, json, sizeof(json)));
+    snprintf(command, sizeof(command), "CONFIG APPLY %s", json);
+    assert(oscConfigCommand("osc", command, out) && strstr(out, "\"ok\":true"));
+  };
+  apply();
+  axio::Sample sample;
+  sample.valid = true;
+  auto tick = [&]() {
+    fakeMillis() += 10;
+    ++sample.sequence;
+    tickOscRuntime(sample, uint64_t(fakeMillis()) * 1000);
+    pollOscRuntime();
+  };
+  auto &udp = fakeUdp();
+  tick();
+  assert(udp.sends == 1 && udp.bound.size() == 1 && udp.lastLocalPort == config.listenPort);
+  const auto staBytes = udp.lastSent;
+
+  WiFi.link = 0;
+  WiFi.enableAP(true);
+  udp.failAll = true;
+  tick();
+  assert(udp.sends == 1 && udp.bound.empty());
+  udp.failAll = false;
+  tick();
+  assert(udp.sends == 1 && udp.bound.empty());
+  fakeMillis() += 1000;
+  const unsigned polls = udp.polls;
+  tick();
+  assert(oscRuntimeCanSend() && udp.sends == 2 && udp.lastSent == staBytes);
+  assert(udp.bound.size() == 1 && udp.bound.begin()->second == uint32_t(WiFi.apIp));
+  assert(udp.lastLocalPort == 0 && udp.lastDestination == uint32_t(receiver));
+  assert(udp.lastDestinationPort == 9000 && udp.polls == polls);
+
+  // A listener edit during fallback takes effect when STA returns.
+  config.listenPort = 19000;
+  apply();
+  assert(udp.bound.size() == 1 && oscListenPort() == 19000);
+
+  WiFi.link = WL_CONNECTED;
+  tick();
+  assert(!oscRuntimeCanSend() && udp.sends == 2 && udp.bound.empty() && udp.polls == polls);
+
+  WiFi.enableAP(false);
+  tick();
+  assert(oscRuntimeCanSend() && udp.sends == 3 && udp.lastLocalPort == 19000);
+  assert(udp.bound.size() == 1 && udp.bound.begin()->second == uint32_t(WiFi.ip));
+  assert(udp.polls == polls + 1);
+}
 int main(int argc,char **argv) {
   setupOscRuntime(calibrate);
+  if (argc > 1 && std::string(argv[1]) == "--ap-transition") {
+    testApTransition();
+    return 0;
+  }
   if(argc>1&&std::string(argv[1])=="--pd-calibration"){
     using namespace axio::osc;
     Config c;strcpy(c.calibrationAddress,"/cal");strcpy(c.ackAddress,"/calok");c.ackEnabled=true;

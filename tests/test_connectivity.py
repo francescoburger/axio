@@ -112,16 +112,21 @@ class ConnectivityTests(unittest.TestCase):
         self.assertEqual(len(rows[3]['data']['networks']),2)
 
     def test_ap_only_fallback_and_sta_shutdown_resume_osc(self):
-        rows=self.commands(['@AP_ADVANCE','@TICK','AXIO 1 STATUS','AXIO 2 METRICS',
+        from osc_config import preset
+        config=preset('Orientation','192.168.4.20')
+        apply='AXIO 0 CONFIG APPLY '+json.dumps(config,separators=(',',':'))
+        rows=self.commands([apply,'@AP_ADVANCE','@TICK','AXIO 1 STATUS','AXIO 2 METRICS',
                             '@UP','@TICK','AXIO 3 STATUS','AXIO 4 METRICS'])
+        self.assertTrue(rows[0]['ok'])
+        rows=rows[1:]
         ap=rows[0]['data']['connectivity'];self.assertTrue(ap['ap_active'])
         self.assertEqual(ap['ap']['ssid'],'Axio-123456789abc');self.assertEqual(ap['ap_ip'],'192.168.4.1')
         self.assertGreaterEqual(ap['ap']['last_fallback_ms'],15000)
-        self.assertEqual(rows[1]['data']['engine']['udp_attempts'],0)
+        self.assertGreater(rows[1]['data']['engine']['udp_queued'],0)
         self.assertFalse(rows[1]['data']['engine']['listening'])
         self.assertFalse(rows[2]['data']['connectivity']['ap_active'])
         self.assertFalse(rows[2]['data']['connectivity']['ap']['http_active'])
-        self.assertGreater(rows[3]['data']['engine']['udp_attempts'],0)
+        self.assertGreater(rows[3]['data']['engine']['udp_queued'],rows[1]['data']['engine']['udp_queued'])
 
     def test_osc_blocked_even_with_sta_until_ap_stop_succeeds(self):
         rows=self.commands(['@AP_ADVANCE','@APSTOPFAIL','@APSTA','@TICK','AXIO 1 METRICS',

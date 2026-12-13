@@ -35,6 +35,10 @@ class EngineTests(unittest.TestCase):
         wire=config if isinstance(config,str) else json.dumps(config,separators=(',',':'))
         return subprocess.run([str(self.binary),'--validate'],input=wire,text=True,capture_output=True)
 
+    def test_ap_sender_rebinds_after_transition_and_uses_updated_sta_listener(self):
+        run = subprocess.run([str(self.runtime), '--ap-transition'], capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+
     def test_presets_and_roundtrip(self):
         for name in ('Orientation','Motion','Custom'):
             with self.subTest(name=name):

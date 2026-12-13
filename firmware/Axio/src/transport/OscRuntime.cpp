@@ -24,19 +24,49 @@ struct Storage {
 struct Network {
   WiFiUDP ports[2]; unsigned active=0; bool staged=false;
   bool (*callback)()=nullptr;
-  IPAddress boundIp{0,0,0,0};bool bound=false;
+  IPAddress boundIp{0,0,0,0}, stagedIp{0,0,0,0};
+  bool bound=false, boundInAp=false;
   uint32_t lastBind=0;bool triedBind=false;uint64_t bindFailures=0;
-  bool sta()const{return WiFi.status()==WL_CONNECTED&&uint32_t(WiFi.localIP())!=0;}
-  bool allowed()const{return sta()&&!(WiFi.getMode()&WIFI_AP);}
+
+  static bool apMode() { return (WiFi.getMode() & WIFI_AP) != 0; }
+  static IPAddress sourceIp(bool ap) {
+    const auto staIp = WiFi.status() == WL_CONNECTED ? WiFi.localIP() : IPAddress(0,0,0,0);
+    if (!ap) return staIp;
+    // Pause until fallback AP shutdown succeeds once STA has an IPv4 address.
+    if (uint32_t(staIp) || !WiFi.AP.started()) return IPAddress(0,0,0,0);
+    return WiFi.softAPIP();
+  }
+  bool ready() const {
+    return bound && boundInAp == apMode() && sourceIp(boundInAp) == boundIp;
+  }
+  bool listening() const { return bound && !boundInAp; }
+  void closeActive() {
+    ports[active].stop();
+    bound = false;
+    triedBind = false;
+  }
   void sync(uint16_t port) {
-    auto ip=WiFi.localIP();
-    if(bound&&(!allowed()||ip!=boundIp)){ports[active].stop();bound=false;triedBind=false;}
-    if(allowed()&&!bound&&(!triedBind||uint32_t(millis()-lastBind)>=1000)){
-      lastBind=millis();triedBind=true;bound=ports[active].begin(ip,port)==1;boundIp=ip;if(!bound)++bindFailures;
+    const bool ap = apMode();
+    const auto ip = sourceIp(ap);
+    if (ap != boundInAp || ip != boundIp) {
+      closeActive();
+      boundInAp = ap;
+      boundIp = ip;
+    }
+    const uint32_t now = millis();
+    if (uint32_t(ip) && !bound && (!triedBind || now - lastBind >= 1000)) {
+      lastBind = now;
+      triedBind = true;
+      // AP sends from an ephemeral port. The command listener is STA-only.
+      bound = ports[active].begin(ip, ap ? 0 : port) == 1;
+      if (!bound) {
+        ports[active].stop();
+        ++bindFailures;
+      }
     }
   }
   bool send(const axio::osc::Destination &d,const uint8_t *data,size_t size) {
-    if(!allowed()||!bound||WiFi.localIP()!=boundIp)return false;
+    if (!ready()) return false;
     auto &udp=ports[active];
     if(!udp.beginPacket(IPAddress(d.ip[0],d.ip[1],d.ip[2],d.ip[3]),d.port))return false;
     if(udp.write(data,size)!=size) {udp.endPacket();return false;}
@@ -44,19 +74,30 @@ struct Network {
   }
   bool calibrate() {return callback&&callback();}
   bool prepare(uint16_t oldPort,uint16_t newPort) {
-    if(!allowed())return true;
-    if(oldPort==newPort&&bound)return true;
-    staged=ports[1-active].begin(WiFi.localIP(),newPort)==1;return staged;
+    if (apMode()) return true;
+    stagedIp = sourceIp(false);
+    if (!uint32_t(stagedIp) || (oldPort == newPort && listening() && stagedIp == boundIp)) return true;
+    staged = ports[1-active].begin(stagedIp, newPort) == 1;
+    if (!staged) ports[1-active].stop();
+    return staged;
   }
   void cancel() {if(staged)ports[1-active].stop();staged=false;}
-  void activate() {if(staged){ports[active].stop();active=1-active;bound=true;boundIp=WiFi.localIP();}staged=false;}
+  void activate() {
+    if (!staged) return;
+    closeActive();
+    active = 1-active;
+    bound = true;
+    boundInAp = false;
+    boundIp = stagedIp;
+    staged = false;
+  }
+  void stop() { cancel(); closeActive(); }
 } network;
 axio::osc::Engine<Network> engine(network);
 axio::osc::Journal<Storage> journal(storage);
 axio::osc::Config candidate;
 uint8_t received[axio::osc::MaxPacket];
 const char *source="default";
-bool listening=false;
 uint64_t metricEpoch=0,suspendedNoSta=0,suspendedListener=0,suspendedAp=0;
 }
 void setupOscRuntime(bool (*calibrate)()) {
@@ -69,21 +110,24 @@ void setupOscRuntime(bool (*calibrate)()) {
   if(axio::osc::validate(candidate))axio::osc::setPreset("Orientation",candidate);
   if(journal.load(candidate))source="saved";
   engine.activate(candidate);
-  network.ports[0].stop();network.ports[1].stop();network.bound=false;network.triedBind=false;
-  network.sync(candidate.listenPort);listening=network.bound;
+  network.stop();
+  network.sync(candidate.listenPort);
 }
 void tickOscRuntime(const axio::Sample &sample,uint64_t now) {
-  network.sync(engine.get().listenPort);listening=network.bound;
-  if(!network.sta()){++suspendedNoSta;return;}
-  if(WiFi.getMode()&WIFI_AP){++suspendedAp;return;}
-  if(!listening){++suspendedListener;return;}
+  network.sync(engine.get().listenPort);
+  if (!network.bound) {
+    if (network.boundInAp) ++suspendedAp;
+    else if (!uint32_t(network.boundIp)) ++suspendedNoSta;
+    else ++suspendedListener;
+    return;
+  }
   uint64_t start=esp_timer_get_time();engine.tick(sample,now);
   uint64_t elapsed=esp_timer_get_time()-start;
   if(elapsed>engine.metrics.maxSendUs)engine.metrics.maxSendUs=elapsed;
 }
 void pollOscRuntime() {
-  network.sync(engine.get().listenPort);listening=network.bound;
-  if(!network.allowed()||!listening)return;
+  network.sync(engine.get().listenPort);
+  if (!network.listening() || !network.ready()) return;
   uint64_t start=esp_timer_get_time();
   auto &udp=network.ports[network.active];int size=udp.parsePacket();
   if(size>0) {
@@ -94,6 +138,7 @@ void pollOscRuntime() {
   if(elapsed>engine.metrics.maxReceiveUs)engine.metrics.maxReceiveUs=elapsed;
 }
 bool calibrateOscRuntime(){return engine.calibrate();}
+bool oscRuntimeCanSend(){return network.ready();}
 uint16_t oscListenPort(){return engine.get().listenPort;}
 void resetOscMetrics(){suspendedNoSta=0;suspendedListener=0;suspendedAp=0;network.bindFailures=0;engine.resetMetrics();metricEpoch=esp_timer_get_time();}
 axio::RuntimeStatus oscRuntimeStatus() {
@@ -117,8 +162,8 @@ bool oscConfigCommand(const char *id,char *command,char *out) {
   uint64_t start=esp_timer_get_time();
   const char *error=axio::osc::parse(command+(apply?13:16),candidate);
   if(!error&&apply) {
-    error=axio::osc::apply(candidate,network,journal,engine,listening);
-    if(!error){source="applied";listening=network.bound;resetOscMetrics();}
+    error=axio::osc::apply(candidate,network,journal,engine,network.listening());
+    if(!error){source="applied";resetOscMetrics();}
   }
   uint64_t elapsed=esp_timer_get_time()-start;
   if(elapsed>engine.metrics.maxApplyUs)engine.metrics.maxApplyUs=elapsed;
@@ -130,7 +175,7 @@ void oscMetricsJson(char *out,size_t cap) {
   uint64_t window=uint64_t(esp_timer_get_time())-metricEpoch;
   size_t n=snprintf(out,cap,"{\"window_us\":%llu,\"udp_attempts\":%llu,\"udp_queued\":%llu,\"delivery_verified\":false,\"suspended_no_sta\":%llu,\"suspended_listener\":%llu,\"suspended_ap\":%llu,\"listener_failures\":%llu,\"udp_errors\":%llu,\"malformed_commands\":%llu,\"max_send_us\":%llu,\"max_receive_us\":%llu,\"max_config_us\":%llu,\"config_source\":\"%s\",\"listening\":%s,\"messages\":[",
     (unsigned long long)window,(unsigned long long)m.udpAttempts,(unsigned long long)m.udpQueued,(unsigned long long)suspendedNoSta,(unsigned long long)suspendedListener,(unsigned long long)suspendedAp,(unsigned long long)network.bindFailures,(unsigned long long)(m.udpAttempts-m.udpQueued),(unsigned long long)m.malformed,
-    (unsigned long long)m.maxSendUs,(unsigned long long)m.maxReceiveUs,(unsigned long long)m.maxApplyUs,source,listening?"true":"false");
+    (unsigned long long)m.maxSendUs,(unsigned long long)m.maxReceiveUs,(unsigned long long)m.maxApplyUs,source,network.listening()?"true":"false");
   for(unsigned i=0;i<engine.get().messageCount&&n<cap;++i) {
     char timing[80];const auto &message=engine.get().messages[i];
     if(engine.get().schema==2)snprintf(timing,sizeof(timing),"\"requested_hz\":null,\"interval_ms\":%u",message.intervalMs);
@@ -144,7 +189,7 @@ const char *applyDashboardOsc(const char *json,bool apply){
   const char *error=axio::osc::parse(json,candidate);
   if(!error&&(!candidate.hasEditor||candidate.schema!=2))return "single_editor_required";
   if(!error&&strcmp(candidate.id,engine.get().id))return "tracker_id_is_global";
-  if(!error&&apply){error=axio::osc::apply(candidate,network,journal,engine,listening);if(!error){source="applied";listening=network.bound;resetOscMetrics();}}
+  if(!error&&apply){error=axio::osc::apply(candidate,network,journal,engine,network.listening());if(!error){source="applied";resetOscMetrics();}}
   return error;
 }
 
@@ -154,19 +199,19 @@ const char *initializeDashboardOsc(const char *hardware){
   if(!strcmp(source,"default"))snprintf(candidate.id,sizeof(candidate.id),"%s",hardware);
   axio::osc::Editor editor;
   const char *error=axio::osc::compileEditor(editor,candidate,candidate);
-  if(!error)error=axio::osc::apply(candidate,network,journal,engine,listening);
-  if(!error){source="dashboard";listening=network.bound;resetOscMetrics();}
+  if(!error)error=axio::osc::apply(candidate,network,journal,engine,network.listening());
+  if(!error){source="dashboard";resetOscMetrics();}
   return error;
 }
 const char *changeTrackerId(const char *id){
   if(!id||!*id||strlen(id)>16)return "invalid_id";
   candidate=engine.get();strcpy(candidate.id,id);
   const char *error=candidate.hasEditor?axio::osc::compileEditor(candidate.editor,candidate,candidate):axio::osc::validate(candidate);
-  if(!error)error=axio::osc::apply(candidate,network,journal,engine,listening);
-  if(!error){source="applied";listening=network.bound;resetOscMetrics();}
+  if(!error)error=axio::osc::apply(candidate,network,journal,engine,network.listening());
+  if(!error){source="applied";resetOscMetrics();}
   return error;
 }
-void stopOscRuntime(){network.ports[0].stop();network.ports[1].stop();network.bound=false;listening=false;}
+void stopOscRuntime(){network.stop();}
 uint64_t oscDatagrams(){return engine.metrics.udpQueued;}
 uint64_t oscErrors(){return engine.metrics.udpAttempts-engine.metrics.udpQueued;}
 uint64_t oscWindowUs(){return uint64_t(esp_timer_get_time())-metricEpoch;}
