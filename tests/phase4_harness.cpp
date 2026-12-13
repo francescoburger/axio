@@ -30,6 +30,30 @@ int main(){
   auto adc=[&](){++reads;return 1950u;};
   for(unsigned i=0;i<16;++i){battery.tick(i*63,adc);battery.tick(i*63,adc);}
   assert(reads==16 && battery.available && battery.voltage>3.899 && battery.voltage<3.901);
+
+  axio::Battery intermittent;
+  uint32_t nextRead = 0;
+  auto sampleBattery = [&](uint32_t millivolts) {
+    intermittent.tick(nextRead, [=]() { return millivolts; });
+    nextRead += 63;
+  };
+  sampleBattery(0);
+  intermittent.tick(62, []() -> uint32_t {
+    assert(false && "A failed conversion must still respect the sampling interval");
+    return 0;
+  });
+  for (unsigned i = 0; i < 15; ++i) sampleBattery(1950);
+  assert(!intermittent.available);
+  sampleBattery(1950);
+  assert(intermittent.available && intermittent.voltage > 3.899 && intermittent.voltage < 3.901);
+
+  const float lastGoodVoltage = intermittent.voltage;
+  for (unsigned i = 0; i < 15; ++i) sampleBattery(1900);
+  for (unsigned i = 0; i < 16; ++i) sampleBattery(0);
+  assert(intermittent.available && intermittent.voltage == lastGoodVoltage);
+  sampleBattery(1900);
+  assert(intermittent.available && intermittent.voltage > 3.799 && intermittent.voltage < 3.801);
+
   // Wraparound does not cause a burst of ADC reads.
   axio::Battery wrap;reads=0;wrap.tick(0xfffffff0,adc);wrap.tick(20,adc);assert(reads==1);wrap.tick(47,adc);assert(reads==2);
   using Button=axio::SleepButton;

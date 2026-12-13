@@ -11,6 +11,7 @@ use the [user guide](user-guide.md) to configure a tracker.
 | [Architecture](architecture.md) | Modules, timing, storage and dashboard assets |
 | [Testing and benchmarks](benchmarks.md) | Software checks and hardware measurement methods |
 | [Validation and known limits](validation.md) | Historical results and remaining coverage |
+| [OSC delivery over the Axio access point](osc-ap-debug.md) | Reported UDP delivery failure and plan for a future investigation |
 | [XIAO ESP32S3](xiao-esp32s3.md) | Board selection, initial upload and USB validation |
 | [LED feedback validation](led-feedback-validation.md) | C3/S3 LED sequences, software checks and hardware limits |
 | [Button-only boot validation](button-boot-validation.md) | Power restoration/reset policy, C3/S3 checks and electrical limits |

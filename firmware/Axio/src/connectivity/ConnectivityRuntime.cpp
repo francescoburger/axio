@@ -51,7 +51,7 @@ void setupConnectivity() {
   setupDiscoveryIdentity();
   WiFi.setAutoReconnect(false);
   // Set STA modem power saving to true to enable it or false to disable it.
-  WiFi.setSleep(true);
+  WiFi.setSleep(false);
   bool started=WiFi.STA.begin(false);
   wifi_config_t old={};WifiNetwork legacy;
   bool read=started&&esp_wifi_get_config(WIFI_IF_STA,&old)==ESP_OK;
