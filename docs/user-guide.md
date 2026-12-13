@@ -104,8 +104,8 @@ ID is replaced with the current global ID.
 
 ## Network
 
-Each saved network has its own **Auto-connect** checkbox. Clear it for the
-network you want Axio to skip, then select **Apply**. The setting is saved
+Each saved network has its own **Autoconnect** button beside its name and
+order controls. Click it to toggle the setting, then select **Apply**. The setting is saved
 with that network's credentials and priority. If you turn off auto-connect
 for the connected network, Axio disconnects and tries the other enabled
 networks in priority order. If you turn it off for every saved network, join

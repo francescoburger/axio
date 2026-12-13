@@ -110,7 +110,32 @@ action('validate',async()=>{await api('osc/validate',draft());report('Configurat
 action('export',async()=>{const blob=new Blob([JSON.stringify(draft(),null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='axio-osc.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 $('#import').onclick=()=>$('#import-file').click();$('#import-file').onchange=async ev=>{try{const f=ev.target.files[0];if(!f)return;if(f.size>7168)throw Error('Configuration file too large');const imported=JSON.parse(await f.text());imported.id=state.device.id;await api('osc/validate',imported);if(imported.calibration_address===undefined)imported.calibration_address=imported.tare_address;delete imported.tare_address;state.osc=imported;osc(true);report('File loaded into editor. Apply to save it.');}catch(err){report(err.message);}};}
 function network(){const n=state.network;let rows=structuredClone(n.networks);main.innerHTML=card('Connection Status',`<div class="row between" style="margin-bottom:10px"><div><div class="muted">Current Network</div><b>${esc(n.connected?n.ssid:n.ap_active?'Access Point':'Disconnected')}</b></div><span class="badge">STA ${n.connected?'connected':'disconnected'}</span></div>${kv([['IP Address',n.ip],['Gateway',n.gateway],['Subnet',n.subnet],['Signal',n.rssi==null?'Not measured':n.rssi+' dBm'],['Hostname',state.device.hostname],['Entry Point',n.entry_point||'Unavailable']])}<p class="footnote">${n.entry_point?'The common entry point may be served by another elected Axio.':"Use the AP IP while AP is active; use this device’s hostname or STA IP after connecting."}</p>`)+card('Saved Networks',`<div class="row between"><div class="muted">Priority: top to bottom</div><span id="network-count" class="badge"></span></div><div id="networks" style="margin-top:8px"></div>${btn('add-network','+ Add Network','yellow')}`,'yellow')+card('Access Point',`${kv([['Mode','Automatic fallback'],['SSID',state.device.ap_ssid],['AP IP',n.ap_ip],['Security','WPA2']])}<div style="margin-top:10px"><label class="label" for="ap-password">AP Password</label><div class="row">${input('ap-password','','password','placeholder="Unchanged" autocomplete="new-password"')}${eyeButton('ap-eye')}</div></div><p class="muted">For OSC over AP, use the receiver’s IP on this network. The AP closes after STA connects, and OSC can pause during the change.</p>`)+card('Network Configuration',`<div class="actions">${btn('validate','Validate','yellow')}${btn('apply','Apply','purple')}</div><p class="footnote">Applying new Wi-Fi credentials may interrupt this connection.</p>${notice()}`,'yellow');
-function draw(){ $('#network-count').textContent=rows.length+' / 8';$('#networks').innerHTML=rows.map((r,i)=>`<div class="network"><div class="top"><span class="rank">${String(i+1).padStart(2,'0')}</span><strong>${esc(r.ssid)}</strong><div class="actions-small"><button data-up="${i}" class="btn small secondary" ${i===0?'disabled':''}>↑</button><button data-down="${i}" class="btn small secondary" ${i===rows.length-1?'disabled':''}>↓</button><button data-delete="${i}" class="btn small secondary" aria-label="Remove network">×</button></div></div><div class="two"><div><label class="label">SSID</label>${input('ssid-'+i,r.ssid,'text','maxlength="32"')}</div><div><label class="label">Password</label><div class="row">${input('password-'+i,r.password??'','password','placeholder="Unchanged" autocomplete="new-password"')}${eyeButton('eye-'+i)}</div></div></div><label class="checkline"><input id="wifi-auto-connect-${i}" type="checkbox" ${r.auto_connect===false?'':'checked'}> Auto-connect</label></div>`).join('');rows.forEach((r,i)=>{ $('#ssid-'+i).oninput=ev=>{r.ssid=ev.target.value;delete r.ssid_hex;};$('#password-'+i).oninput=ev=>r.password=ev.target.value;$('#wifi-auto-connect-'+i).onchange=ev=>r.auto_connect=ev.target.checked;$('#eye-'+i).onclick=()=>togglePassword('password-'+i,'eye-'+i);});for(const [key,move] of [['up',-1],['down',1],['delete',0]])document.querySelectorAll('[data-'+key+']').forEach(b=>b.onclick=()=>{const i=Number(b.dataset[key]);if(!move)rows.splice(i,1);else [rows[i],rows[i+move]]=[rows[i+move],rows[i]];draw();});$('#add-network').disabled=rows.length>=8;}
+function draw(){
+ $('#network-count').textContent=rows.length+' / 8';
+ $('#networks').innerHTML=rows.map((r,i)=>{
+  const enabled=r.auto_connect!==false;
+  return `<div class="network"><div class="top">
+   <span class="rank">${String(i+1).padStart(2,'0')}</span><strong title="${esc(r.ssid)}">${esc(r.ssid)}</strong>
+   <div class="actions-small">
+    <button id="wifi-auto-connect-${i}" type="button" class="btn small ${enabled?'purple':'secondary'}" aria-label="Autoconnect for ${esc(r.ssid||'network '+(i+1))}" aria-pressed="${enabled}">Autoconnect</button>
+    <button data-up="${i}" class="btn small secondary" ${i===0?'disabled':''}>↑</button><button data-down="${i}" class="btn small secondary" ${i===rows.length-1?'disabled':''}>↓</button><button data-delete="${i}" class="btn small secondary" aria-label="Remove network">×</button>
+   </div></div><div class="two"><div><label class="label">SSID</label>${input('ssid-'+i,r.ssid,'text','maxlength="32"')}</div><div><label class="label">Password</label><div class="row">${input('password-'+i,r.password??'','password','placeholder="Unchanged" autocomplete="new-password"')}${eyeButton('eye-'+i)}</div></div></div></div>`;
+ }).join('');
+ rows.forEach((r,i)=>{
+  $('#ssid-'+i).oninput=ev=>{r.ssid=ev.target.value;delete r.ssid_hex;};
+  $('#password-'+i).oninput=ev=>r.password=ev.target.value;
+  const autoconnect=$('#wifi-auto-connect-'+i);
+  autoconnect.onclick=()=>{
+   r.auto_connect=r.auto_connect===false;
+   autoconnect.classList.toggle('purple',r.auto_connect);
+   autoconnect.classList.toggle('secondary',!r.auto_connect);
+   autoconnect.setAttribute('aria-pressed',String(r.auto_connect));
+  };
+  $('#eye-'+i).onclick=()=>togglePassword('password-'+i,'eye-'+i);
+ });
+ for(const [key,move] of [['up',-1],['down',1],['delete',0]])document.querySelectorAll('[data-'+key+']').forEach(b=>b.onclick=()=>{const i=Number(b.dataset[key]);if(!move)rows.splice(i,1);else [rows[i],rows[i+move]]=[rows[i+move],rows[i]];draw();});
+ $('#add-network').disabled=rows.length>=8;
+}
 draw();$('#add-network').onclick=()=>{if(rows.length<8){rows.push({ssid:'',password:''});draw();}};$('#ap-eye').onclick=()=>togglePassword('ap-password','ap-eye');
 const hex=value=>[...new TextEncoder().encode(value)].map(v=>v.toString(16).padStart(2,'0')).join('');
 function draft(){
