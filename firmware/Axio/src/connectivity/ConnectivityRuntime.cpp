@@ -65,9 +65,9 @@ void setupConnectivity() {
 void tickConnectivity(){
   const uint32_t now=millis();
   manager.tick(now);
-  const bool autoConnect=manager.get().autoConnect;
-  const bool sta=autoConnect&&driver.connected();
-  tickApRuntime(sta,manager.offlineMs(now),!autoConnect);
+  const bool allDisabled=manager.get().count&&!manager.hasEnabledNetworks();
+  const bool sta=!allDisabled&&driver.connected();
+  tickApRuntime(sta,manager.offlineMs(now),allDisabled);
   tickDiscovery(sta);
 }
 bool connectivityCommand(const char *id,char *command,char *out) {
@@ -81,8 +81,21 @@ bool connectivityCommand(const char *id,char *command,char *out) {
   }
   if(staged){axio::SerialProtocol::reply(out,id,"network_apply_pending");return true;}
   candidate=manager.get();
-  if(!strcmp(command,"WIFI AUTO ON")||!strcmp(command,"WIFI AUTO OFF")) {
-    candidate.autoConnect=!strcmp(command,"WIFI AUTO ON");
+  const bool autoChange=!strncmp(command,"WIFI AUTO ",10);
+  if(autoChange) {
+    char *value=command+10,*encoded=strchr(value,' ');
+    char ssid[33];
+    if(!encoded)error="invalid_wifi_command";
+    else {
+      *encoded++=0;
+      if((strcmp(value,"ON")&&strcmp(value,"OFF"))||!unhex(encoded,ssid,sizeof(ssid)))error="invalid_wifi_command";
+      else {
+        unsigned index=0;
+        while(index<candidate.count&&strcmp(candidate.networks[index].ssid,ssid))++index;
+        if(index==candidate.count)error="network_not_found";
+        else candidate.networks[index].autoConnect=!strcmp(value,"ON");
+      }
+    }
   } else if(!strncmp(command,"WIFI SET ",9)) {
     char *priority=command+9,*ssid=strchr(priority,' '),*password=ssid?strchr(ssid+1,' '):nullptr;
     WifiNetwork n;
@@ -96,7 +109,11 @@ bool connectivityCommand(const char *id,char *command,char *out) {
       if(!unhex(ssid,n.ssid,sizeof(n.ssid))||(!strcmp(password,"-")?false:!unhex(password,n.password,sizeof(n.password))))error="invalid_wifi_encoding";
       unsigned index=0;while(index<candidate.count&&strcmp(candidate.networks[index].ssid,n.ssid))++index;
       if(index==MaxNetworks)error="too_many_networks";
-      if(!error){candidate.networks[index]=n;if(index==candidate.count)++candidate.count;}
+      if(!error){
+        if(index<candidate.count)n.autoConnect=candidate.networks[index].autoConnect;
+        else ++candidate.count;
+        candidate.networks[index]=n;
+      }
     }
   } else if(!strncmp(command,"WIFI DELETE ",12)) {
     char ssid[33];if(!unhex(command+12,ssid,sizeof(ssid)))error="invalid_wifi_encoding";
@@ -104,13 +121,17 @@ bool connectivityCommand(const char *id,char *command,char *out) {
       if(i==candidate.count)error="network_not_found";
       else {for(unsigned k=i+1;k<candidate.count;++k)candidate.networks[k-1]=candidate.networks[k];candidate.networks[--candidate.count]=WifiNetwork();}}
   } else error="unknown_wifi_command";
-  if(!error){error=manager.apply(candidate,uint32_t(millis()));if(!error)changed();}
+  if(!error){error=manager.apply(candidate,uint32_t(millis()),autoChange);if(!error)changed();}
   axio::SerialProtocol::reply(out,id,error,"{\"applied\":true,\"persistent\":true}");return true;
 }
 bool connectivityNetworksJson(char *out,size_t cap) {
   char encoded[65];const auto &c=manager.get();
-  size_t used=snprintf(out,cap,"{\"auto_connect\":%s,\"networks\":[",c.autoConnect?"true":"false");
-  for(unsigned i=0;i<c.count&&used<cap;++i){hex(c.networks[i].ssid,encoded);used+=snprintf(out+used,cap-used,"%s{\"ssid_hex\":\"%s\",\"priority\":%u}",i?",":"",encoded,c.networks[i].priority);}
+  size_t used=snprintf(out,cap,"{\"networks\":[");
+  for(unsigned i=0;i<c.count&&used<cap;++i){
+    const auto &n=c.networks[i];hex(n.ssid,encoded);
+    used+=snprintf(out+used,cap-used,"%s{\"ssid_hex\":\"%s\",\"priority\":%u,\"auto_connect\":%s}",
+                   i?",":"",encoded,n.priority,n.autoConnect?"true":"false");
+  }
   if(used+3>cap)return false;strcpy(out+used,"]}");return true;
 }
 const char *updateConnectivityNetwork(const char *ssid,const char *password,unsigned priority,bool remove) {
@@ -118,14 +139,20 @@ const char *updateConnectivityNetwork(const char *ssid,const char *password,unsi
   if(staged)return "network_apply_pending";
   candidate=manager.get();unsigned i=0;while(i<candidate.count&&strcmp(candidate.networks[i].ssid,ssid))++i;
   if(remove){if(i==candidate.count)return "network_not_found";for(unsigned k=i+1;k<candidate.count;++k)candidate.networks[k-1]=candidate.networks[k];candidate.networks[--candidate.count]=WifiNetwork();}
-  else {if(i==MaxNetworks)return "too_many_networks";WifiNetwork n;strcpy(n.ssid,ssid);strcpy(n.password,password);n.priority=uint8_t(priority);candidate.networks[i]=n;if(i==candidate.count)++candidate.count;}
+  else {
+    if(i==MaxNetworks)return "too_many_networks";
+    WifiNetwork n;strcpy(n.ssid,ssid);strcpy(n.password,password);n.priority=uint8_t(priority);
+    if(i<candidate.count)n.autoConnect=candidate.networks[i].autoConnect;
+    else ++candidate.count;
+    candidate.networks[i]=n;
+  }
   const char *error=manager.apply(candidate,uint32_t(millis()));if(!error)changed();return error;
 }
 void connectivityJson(char *out,size_t cap) {
   char ssid[193]={};if(driver.connected())quoteSsid(WiFi.SSID().c_str(),ssid);
   auto ip=WiFi.localIP();bool ap=(WiFi.getMode()&WIFI_AP)&&WiFi.AP.started();auto apIp=ap?WiFi.softAPIP():IPAddress(0,0,0,0);
-  snprintf(out,cap,"{\"sta\":\"%s\",\"sta_connected\":%s,\"auto_connect\":%s,\"ssid\":\"%s\",\"sta_ip\":\"%u.%u.%u.%u\",\"ap_active\":%s,\"ap_ip\":\"%u.%u.%u.%u\",\"mdns_hostname\":\"%s\",\"discovery\":\"%s\",\"networks\":%u,\"attempts\":%llu,\"disconnects\":%llu,\"reconnects\":%llu,\"transitions\":%llu,\"offline_ms\":%u,\"fallback_ms\":15000,\"last_transition\":\"%s\",\"config_source\":\"%s\",\"storage_error\":\"%s\",\"driver_ready\":%s}",
-    name(manager.state),driver.connected()?"true":"false",manager.get().autoConnect?"true":"false",ssid,ip[0],ip[1],ip[2],ip[3],ap?"true":"false",apIp[0],apIp[1],apIp[2],apIp[3],discoveryHostname(),discoveryState(),manager.get().count,
+  snprintf(out,cap,"{\"sta\":\"%s\",\"sta_connected\":%s,\"ssid\":\"%s\",\"sta_ip\":\"%u.%u.%u.%u\",\"ap_active\":%s,\"ap_ip\":\"%u.%u.%u.%u\",\"mdns_hostname\":\"%s\",\"discovery\":\"%s\",\"networks\":%u,\"attempts\":%llu,\"disconnects\":%llu,\"reconnects\":%llu,\"transitions\":%llu,\"offline_ms\":%u,\"fallback_ms\":15000,\"last_transition\":\"%s\",\"config_source\":\"%s\",\"storage_error\":\"%s\",\"driver_ready\":%s}",
+    name(manager.state),driver.connected()?"true":"false",ssid,ip[0],ip[1],ip[2],ip[3],ap?"true":"false",apIp[0],apIp[1],apIp[2],apIp[3],discoveryHostname(),discoveryState(),manager.get().count,
     (unsigned long long)manager.attempts,(unsigned long long)manager.disconnects,(unsigned long long)manager.reconnects,(unsigned long long)manager.transitions,
     unsigned(manager.offlineMs(uint32_t(millis()))),manager.reason,manager.source,manager.storageError?manager.storageError:"",driver.ready?"true":"false");
   size_t n=strlen(out);if(n+8<cap){strcpy(out+n-1,",\"ap\":");n=strlen(out);apRuntimeJson(out+n,cap-n-1);strcat(out,"}");}
@@ -143,11 +170,12 @@ const char *dashboardNetworkChange(const char *json,bool apply) {
   if(strlen(json)>7168||!axio::JsonSyntax(json).object())return "invalid_json";
   candidate=Config();Reader reader(json);unsigned mask=0;bool stale=false;const auto &old=manager.get();
   memcpy(candidate.apPassword,old.apPassword,sizeof(candidate.apPassword));
-  candidate.autoConnect=old.autoConnect;
+  unsigned oldOrder[MaxNetworks]={};
+  priorityOrder(old,oldOrder);
+  bool sameNetworks=true;
   bool ok=reader.object([&](const char *key)->unsigned {
     unsigned bit=0,value=0;
     if(!strcmp(key,"revision")){if(!reader.number(value))return 0;stale=value!=revision;bit=4;}
-    else if(!strcmp(key,"auto_connect")){if(!reader.boolean(candidate.autoConnect))return 0;bit=8;}
     else if(!strcmp(key,"networks")) {
       if(!reader.take('['))return 0;
       if(!reader.take(']')) {
@@ -160,10 +188,14 @@ const char *dashboardNetworkChange(const char *json,bool apply) {
             if(!strcmp(k,"ssid_hex")){char encoded[65];if(!reader.text(encoded,sizeof(encoded))||!unhex(encoded,network.ssid,sizeof(network.ssid)))return 0;b=1;}
             else if(!strcmp(k,"original")){if(!reader.number(value)||value>=old.count)return 0;original=value;b=2;}
             else if(!strcmp(k,"password_hex")){if(!reader.text(password,sizeof(password)))return 0;changed=true;b=4;}
+            else if(!strcmp(k,"auto_connect")){if(!reader.boolean(network.autoConnect))return 0;b=8;}
             seen|=b;return b;
           })||!(seen&1))return 0;
           if(changed){if(*password&&!unhex(password,network.password,sizeof(network.password)))return 0;}
           else {if(original==MaxNetworks)return 0;memcpy(network.password,old.networks[original].password,sizeof(network.password));}
+          if(!(seen&8)&&original!=MaxNetworks)network.autoConnect=old.networks[original].autoConnect;
+          sameNetworks=sameNetworks&&candidate.count<old.count&&original==oldOrder[candidate.count]&&
+                       sameCredentials(network,old.networks[original]);
           network.priority=MaxNetworks-candidate.count;++candidate.count;
         }while(reader.take(','));
         if(!reader.take(']'))return 0;
@@ -174,23 +206,27 @@ const char *dashboardNetworkChange(const char *json,bool apply) {
     }
     mask|=bit;return bit;
   });
-  if(!ok||!reader.end()||!(mask&4)||!(mask&(1|8)))return "invalid_network_config";
+  if(!ok||!reader.end()||(mask&5)!=5)return "invalid_network_config";
   if(stale)return "network_changed_reload";
-  if(!(mask&1)){
-    candidate.count=old.count;
+  sameNetworks=sameNetworks&&candidate.count==old.count;
+  if(sameNetworks) {
+    // Keep saved slot indices and priorities when only connection flags change.
+    bool flags[MaxNetworks]={};
+    for(unsigned i=0;i<candidate.count;++i)flags[oldOrder[i]]=candidate.networks[i].autoConnect;
     memcpy(candidate.networks,old.networks,sizeof(candidate.networks));
+    for(unsigned i=0;i<candidate.count;++i)candidate.networks[i].autoConnect=flags[i];
   }
   if(const char *error=validate(candidate))return error;
   if(!apply)return nullptr;
   if(const char *error=manager.persist(candidate))return error;
   stagedNetwork=candidate;
-  stagedApRefresh=(mask&1)||strcmp(candidate.apPassword,old.apPassword)!=0;
+  stagedApRefresh=!sameNetworks||strcmp(candidate.apPassword,old.apPassword)!=0;
   staged=true;return nullptr;
 }
 
 void activateDashboardNetwork(){
   if(!staged)return;
-  manager.activate(stagedNetwork,uint32_t(millis()));staged=false;changed();
+  manager.activate(stagedNetwork,uint32_t(millis()),!stagedApRefresh);staged=false;changed();
   if(stagedApRefresh)refreshApConfiguration();
 }
 unsigned dashboardNetworkRevision(){return revision;}

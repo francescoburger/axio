@@ -56,8 +56,10 @@ Recovery can use a prior committed generation; an uncommitted new slot is not
 treated as valid fallback. Physical power-cut and NVS wear testing remain
 separate from the host fault model.
 
-The Wi-Fi journal reads AXW1 and AXW2 with auto-connect enabled by default.
-AXW3 adds the auto-connect setting alongside the saved networks and AP password.
+The Wi-Fi journal reads AXW1 and AXW2 with auto-connect enabled for every
+saved network by default. When reading AXW3, the former global setting becomes
+the initial setting for each saved network. AXW4 stores each network's
+auto-connect setting alongside the saved networks and AP password.
 Legacy SDK network settings are read before radio configuration switches to RAM
 storage; valid legacy credentials can be migrated without erasing the SDK copy.
 An intentionally saved empty list is not reimported at the next boot. OSC
@@ -69,9 +71,10 @@ STA attempts follow priority and insertion order, with a 10 s attempt budget,
 disconnect confirmation, settling time and exponential backoff up to 30 s.
 There is no periodic application scan or RSSI-based preemption. The fallback
 AP is requested after 15 s offline, retains WPA2 and closes after STA connects.
-With auto-connect disabled, the connection manager cancels STA activity and
-skips the normal offline delay before requesting the AP. The AP retains its
-normal start retry interval. Enabling auto-connect resumes the saved priority order.
+The connection manager tries only networks with auto-connect enabled. Changing
+auto-connect for another network keeps the current connection. If every saved
+network has auto-connect disabled, Axio skips the normal offline delay before
+requesting the AP. The AP retains its normal start retry interval.
 OSC uses one active UDP socket. In fallback, it binds to the AP's IPv4 address
 with an ephemeral source port. When STA obtains an IPv4 address, OSC can pause
 until the AP closes and the socket binds to the STA address and configured

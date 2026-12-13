@@ -81,14 +81,16 @@ void persistence(){
 }
 void previousFormats(){
   Config original=config();
-  original.autoConnect=false;
   strcpy(original.apPassword,"test-ap-password");
-  for (unsigned version : {1u,2u}) {
+  for (unsigned fixture=0;fixture<4;++fixture) {
+    const unsigned version=fixture<2?fixture+1:3;
+    const bool enabled=fixture!=2;
     Store store;
     Journal<Store> writer(store);
     assert(writer.save(original));
     auto &bytes=store.slots[store.selector&1];
-    bytes.resize(17+MaxNetworks*99+(version==2?64:0));
+    if(version==3)bytes.back()=enabled;
+    else bytes.resize(17+MaxNetworks*99+(version==2?64:0));
     bytes[3]=uint8_t('0'+version);
     const uint32_t length=bytes.size()-16;
     const uint32_t checksum=crc(bytes.data()+16,length);
@@ -99,14 +101,42 @@ void previousFormats(){
 
     Config loaded;
     Journal<Store> reader(store);
-    assert(reader.load(loaded)&&loaded.autoConnect&&loaded.count==original.count);
-    assert(!strcmp(loaded.apPassword,version==2?original.apPassword:""));
+    assert(reader.load(loaded)&&loaded.count==original.count);
+    assert(!strcmp(loaded.apPassword,version>=2?original.apPassword:""));
     for (unsigned i=0;i<loaded.count;++i) {
       assert(!strcmp(loaded.networks[i].ssid,original.networks[i].ssid));
       assert(!strcmp(loaded.networks[i].password,original.networks[i].password));
       assert(loaded.networks[i].priority==original.networks[i].priority);
+      assert(loaded.networks[i].autoConnect==enabled);
     }
   }
+}
+void perNetworkAutoConnect(){
+  Store s;
+  Journal<Store> j(s);
+  Driver d;
+  ConnectivityManager<Driver,decltype(j)> manager(d,j);
+  Config settings=config();
+  settings.networks[1].autoConnect=false; // Skip the first top-priority profile.
+  assert(j.save(settings));
+  manager.begin(nullptr,0);
+  manager.tick(0);
+  assert(d.tries.size()==1&&d.tries.back()=="tie");
+  d.up=true;
+  manager.tick(1);
+
+  settings.networks[0].autoConnect=false;
+  assert(!manager.apply(settings,2,true));
+  settings.networks[1].autoConnect=true;
+  assert(!manager.apply(settings,3,true));
+  assert(manager.connected()&&d.stops==0&&d.tries.size()==1);
+
+  settings.networks[2].autoConnect=false;
+  assert(!manager.apply(settings,4,true));
+  assert(!manager.connected()&&d.stops==1);
+  manager.tick(204);
+  manager.tick(205);
+  assert(d.tries.size()==2&&d.tries.back()=="high");
 }
 void migration(){
   Store s;Driver d;Journal<Store> j(s);ConnectivityManager<Driver,decltype(j)> m(d,j);WifiNetwork n=net("old");
@@ -118,6 +148,6 @@ void migration(){
   Config empty;assert(!rr.apply(empty,40));Journal<Store> je(s);ConnectivityManager<Driver,decltype(je)> e(d,je);e.begin(&n,50);assert(e.get().count==0);
 }
 int main(int argc,char **argv){assert(argc==2);std::string s=argv[1];
-  if(s=="priority")priority();else if(s=="timing")timing();else if(s=="reconnect")reconnect();else if(s=="invalid")invalid();else if(s=="persistence")persistence();else if(s=="previous-formats")previousFormats();else if(s=="migration")migration();else return 2;
+  if(s=="priority")priority();else if(s=="timing")timing();else if(s=="reconnect")reconnect();else if(s=="invalid")invalid();else if(s=="persistence")persistence();else if(s=="previous-formats")previousFormats();else if(s=="per-network")perNetworkAutoConnect();else if(s=="migration")migration();else return 2;
   puts("PASS");
 }

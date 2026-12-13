@@ -37,7 +37,8 @@ class ConnectivityTests(unittest.TestCase):
     def test_connection_loss_and_recovery(self):self.run_case('reconnect')
     def test_invalid_credentials_and_capacity(self):self.run_case('invalid')
     def test_nvs_write_commit_readback_corruption_and_reboot(self):self.run_case('persistence')
-    def test_existing_wifi_journals_default_to_auto_connect(self):self.run_case('previous-formats')
+    def test_existing_wifi_journals_migrate_auto_connect(self):self.run_case('previous-formats')
+    def test_per_network_policy_preserves_other_connections_and_skips_disabled_profiles(self):self.run_case('per-network')
     def test_migration_failure_sdk_preserved_empty_saved_list(self):self.run_case('migration')
 
     def commands(self,commands):
@@ -53,7 +54,7 @@ class ConnectivityTests(unittest.TestCase):
                             '@REBOOT','AXIO 5 WIFI GET','AXIO 6 STATUS','AXIO 7 INFO','AXIO 8 METRICS'])
         self.assertTrue(all(r['ok'] for r in rows),rows)
         networks=rows[3]['data']['networks'];self.assertEqual(len(networks),2)
-        self.assertEqual(networks[1],dict(ssid_hex=ssid,priority=2))
+        self.assertEqual(networks[1],dict(ssid_hex=ssid,priority=2,auto_connect=True))
         self.assertEqual(rows[4]['data']['networks'],networks)
         self.assertTrue(all('connectivity' in r['data'] for r in rows[5:]))
         self.assertNotIn(password,json.dumps(rows));self.assertNotIn('another-secret',json.dumps(rows))
@@ -69,12 +70,13 @@ class ConnectivityTests(unittest.TestCase):
         self.assertTrue(all(not r['ok'] for r in rows[4:]))
 
     def test_usb_auto_connect_persists_and_preserves_saved_networks(self):
+        ssid=b'old-ssid'.hex()
         returned=self.commands([
             '@TICK','@UP','AXIO 1 WIFI GET','AXIO 2 STATUS',
-            '@FAIL_NVS','AXIO 3 WIFI AUTO OFF','@TICK','AXIO 4 STATUS','@OK_NVS',
-            'AXIO 5 WIFI AUTO OFF','@TICK','AXIO 6 STATUS','@DISC_ADVANCE','AXIO 7 STATUS',
+            '@FAIL_NVS',f'AXIO 3 WIFI AUTO OFF {ssid}','@TICK','AXIO 4 STATUS','@OK_NVS',
+            f'AXIO 5 WIFI AUTO OFF {ssid}','@TICK','AXIO 6 STATUS','@DISC_ADVANCE','AXIO 7 STATUS',
             '@REBOOT','@DISC_ADVANCE','@TICK','AXIO 8 WIFI GET','AXIO 9 STATUS',
-            'AXIO 10 WIFI AUTO ON','@TIMEOUT','@TICK','@TICK','@UP',
+            f'AXIO 10 WIFI AUTO ON {ssid}','@TIMEOUT','@TICK','@TICK','@UP',
             'AXIO 11 WIFI GET','AXIO 12 STATUS',
         ])
         rows={int(row['id']):row for row in returned}
@@ -85,13 +87,13 @@ class ConnectivityTests(unittest.TestCase):
         self.assertTrue(rows[4]['data']['connectivity']['sta_connected'])
         for i in (6,7,9):
             disabled=rows[i]['data']['connectivity']
-            self.assertFalse(disabled['auto_connect'])
             self.assertFalse(disabled['sta_connected'])
             self.assertTrue(disabled['ap_active'])
             self.assertEqual(disabled['sta'],'disabled')
             self.assertEqual(disabled['attempts'],initial['attempts'])
         self.assertLess(rows[6]['data']['connectivity']['offline_ms'],15000)
-        self.assertEqual(rows[8]['data'],dict(rows[1]['data'],auto_connect=False))
+        saved=rows[1]['data']['networks'][0]
+        self.assertEqual(rows[8]['data']['networks'],[dict(saved,auto_connect=False)])
         self.assertEqual(rows[11]['data'],rows[1]['data'])
         resumed=rows[12]['data']['connectivity']
         self.assertTrue(resumed['sta_connected'])
@@ -183,7 +185,7 @@ class ConnectivityTests(unittest.TestCase):
 
     def test_web_update_uses_existing_validated_wifi_journal(self):
         rows=self.commands(['@WEBSET','@REBOOT','AXIO 1 WIFI GET','@WEBDELETE','AXIO 2 WIFI GET'])
-        self.assertIn(dict(ssid_hex=b'web-network'.hex(),priority=222),rows[0]['data']['networks'])
+        self.assertIn(dict(ssid_hex=b'web-network'.hex(),priority=222,auto_connect=True),rows[0]['data']['networks'])
         self.assertEqual(len(rows[1]['data']['networks']),1)
 
     def test_ap_profile_and_radio_failures_never_enable_ap(self):
