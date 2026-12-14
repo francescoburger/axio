@@ -103,33 +103,46 @@ immediate bundle. Data arguments are float32. The implementation budgets eight
 destinations, 16 messages, 16 arguments per message and 1,400 bytes per datagram.
 These are implementation bounds, and the combined datagram still has to fit.
 
-The STA-only calibration listener accepts a plain message with no arguments,
-one int32 or one finite float32. The argument triggers calibration and never
-sets a reference value. An enabled acknowledgement sends `,i` with value `1`
-after successful calibration. Preserve saved `/tare` endpoints and the default
-aliases where they do not conflict. See the [packet codec](../firmware/Axio/src/osc/Codec.h).
+The calibration endpoint defaults to `/calibration` on UDP port `16889`.
+The same listener handles commands in AP and STA modes. It accepts a plain
+message with no arguments, one int32 or one finite float32. Any accepted argument
+triggers calibration using the current sensor pose. After successful calibration,
+an enabled acknowledgement sends `,i` with value `1` to its configured OSC
+destination. Preserve saved `/tare` endpoints and the default aliases where they
+do not conflict. See the [packet codec](../firmware/Axio/src/osc/Codec.h).
 
 OSC and Wi-Fi have separate two-slot NVS journals. Verify the inactive slot
 before committing its generation and switching active settings. Do not recover
-an uncommitted newer slot. OSC can stage a new listener before committing and
-must cancel it on failure. Wi-Fi can migrate valid SDK settings without erasing
-the SDK copy. An intentionally saved empty list stays empty. AXW1/AXW2 default
-all saved networks to Autoconnect. AXW3's global flag becomes each network's
-initial value. AXW4 stores Autoconnect per network. See the
+an uncommitted newer slot. With an active AP or STA address, OSC opens a new
+listen port before saving it, then switches sockets after the commit. If opening
+the port or saving the configuration fails, the existing listener stays active.
+Wi-Fi can migrate valid SDK settings without erasing the SDK copy. An intentionally
+saved empty list stays empty. AXW1/AXW2 default all saved networks to Autoconnect.
+AXW3's global flag becomes each network's initial value. AXW4 stores Autoconnect
+per network. See the
 [OSC transaction](../firmware/Axio/src/osc/Transaction.h) and
 [Wi-Fi journal](../firmware/Axio/src/connectivity/ConnectivityManager.h).
 
 STA tries enabled networks in priority order, using insertion order for ties.
 An attempt has a 10 s budget and backoff can reach 30 s. STA modem sleep is
 currently disabled. The WPA2 fallback AP is requested after 15 s offline,
-or without the normal delay when saved networks are all disabled. Outbound
-OSC binds the AP IPv4 address and an ephemeral source port in fallback. It
-pauses if STA has an IPv4 address while the AP is still up, then rebinds to
-the STA IP and configured command port. Keep the AP's dashboard reachable
-between retries if the radio fails to shut down the AP. For missing AP packets,
-check the receiver's AP-side address and listening port. If ICMP `Port Unreachable`
-appears, match its quoted UDP endpoint to the actual OSC route before
-attributing the failure to Axio.
+or without the normal delay when saved networks are all disabled. One active
+UDP socket handles commands, motion output and acknowledgements. Its local port
+is the configured OSC listen port. It binds to the AP IPv4 address in fallback
+and the STA IPv4 address on the LAN. If STA obtains an IPv4 address while the AP
+is still up, OSC pauses until the AP stops and then rebinds to the STA address.
+Keep the AP's dashboard reachable between retries if the radio fails to shut
+down the AP.
+
+Check `METRICS` → `engine.listening` for the active socket. For a missing
+calibration command in fallback, check the tracker's AP address and configured
+listen port. For missing motion or acknowledgement packets, check the receiver's
+AP-side address and destination port. If ICMP `Port Unreachable` appears, match
+its quoted UDP endpoint to the actual OSC route before attributing the failure
+to Axio. The [OSC runtime harness](../tests/osc_runtime_harness.cpp) exercises
+AP and STA command reception, acknowledgement, socket rebinding and failed port
+changes. The [OSC hardware probe](../tools/osc_hardware_test.py) takes the
+tracker's active IP in `--tracker-ip`.
 
 [`DiscoveryRuntime.cpp`](../firmware/Axio/src/connectivity/DiscoveryRuntime.cpp)
 uses native mDNS in STA-only mode. `_axio._udp` advertises tracker metadata and

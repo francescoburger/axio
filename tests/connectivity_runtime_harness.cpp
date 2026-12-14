@@ -74,8 +74,10 @@ int main(){
       tickConnectivity();tickOscRuntime(sample,sample.timestampUs);pollOscRuntime();fakeMillis()+=10;
       const bool ap = (WiFi.mode & WIFI_AP) != 0;
       const bool sta = WiFi.link == WL_CONNECTED;
-      if (ap == sta) assert(sends == fakeUdp().sends);
-      if (ap || !sta) assert(polls == fakeUdp().polls);
+      if (ap == sta) {
+        assert(sends == fakeUdp().sends);
+        assert(polls == fakeUdp().polls);
+      }
       continue;
     }
     if(line=="@REBOOT"){

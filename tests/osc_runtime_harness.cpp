@@ -29,13 +29,13 @@ void testApTransition() {
   const IPAddress receiver(192,168,4,50);
   for (unsigned i = 0; i < 4; ++i) config.destinations[0].ip[i] = receiver[i];
   config.destinations[0].port = 9000;
-  auto apply = [&]() {
+  auto apply = [&](const char *expected) {
     char json[MaxConfig+1], command[MaxConfig+20], out[axio::SerialProtocol::MaxReply];
     assert(serialize(config, json, sizeof(json)));
     snprintf(command, sizeof(command), "CONFIG APPLY %s", json);
-    assert(oscConfigCommand("osc", command, out) && strstr(out, "\"ok\":true"));
+    assert(oscConfigCommand("osc", command, out) && strstr(out, expected));
   };
-  apply();
+  apply("\"ok\":true");
   axio::Sample sample;
   sample.valid = true;
   auto tick = [&]() {
@@ -62,23 +62,51 @@ void testApTransition() {
   tick();
   assert(oscRuntimeCanSend() && udp.sends == 2 && udp.lastSent == staBytes);
   assert(udp.bound.size() == 1 && udp.bound.begin()->second == uint32_t(WiFi.apIp));
-  assert(udp.lastLocalPort == 0 && udp.lastDestination == uint32_t(receiver));
-  assert(udp.lastDestinationPort == 9000 && udp.polls == polls);
+  assert(udp.lastLocalPort == config.listenPort && udp.lastDestination == uint32_t(receiver));
+  assert(udp.lastDestinationPort == 9000 && udp.polls == polls + 1);
 
-  // A listener edit during fallback takes effect when STA returns.
+  // A failed port edit leaves the existing AP socket and saved port active.
+  const auto apBinding = udp.bound;
+  const auto previousPort = config.listenPort;
+  config.listenPort = 12345;
+  failListener = true;
+  apply("\"listen_failed\"");
+  failListener = false;
+  assert(udp.bound == apBinding && oscListenPort() == previousPort);
+
   config.listenPort = 19000;
-  apply();
-  assert(udp.bound.size() == 1 && oscListenPort() == 19000);
+  failNvs = true;
+  apply("\"persistence_failed\"");
+  failNvs = false;
+  assert(udp.bound == apBinding && oscListenPort() == previousPort);
 
+  apply("\"ok\":true");
+  assert(udp.bound.size() == 1 && oscListenPort() == 19000);
+  const unsigned begins = udp.begins;
+  Packet command;
+  command.string(config.calibrationAddress);
+  command.string(",");
+  const std::vector<uint8_t> bytes(command.data, command.data + command.size);
+  udp.incoming.push_back({previousPort, bytes});
+  pollOscRuntime();
+  assert(calibrationCalls == 0);
+  udp.incoming.clear();
+  udp.incoming.push_back({config.listenPort, bytes});
+  tick();
+  assert(calibrationCalls == 1 && udp.begins == begins);
+  assert(udp.sends == 3 && udp.lastLocalPort == config.listenPort);
+  assert(udp.bound.size() == 1 && udp.bound.begin()->second == uint32_t(WiFi.apIp));
+
+  const unsigned apPolls = udp.polls;
   WiFi.link = WL_CONNECTED;
   tick();
-  assert(!oscRuntimeCanSend() && udp.sends == 2 && udp.bound.empty() && udp.polls == polls);
+  assert(!oscRuntimeCanSend() && udp.sends == 3 && udp.bound.empty() && udp.polls == apPolls);
 
   WiFi.enableAP(false);
   tick();
-  assert(oscRuntimeCanSend() && udp.sends == 3 && udp.lastLocalPort == 19000);
+  assert(oscRuntimeCanSend() && udp.sends == 4 && udp.lastLocalPort == config.listenPort);
   assert(udp.bound.size() == 1 && udp.bound.begin()->second == uint32_t(WiFi.ip));
-  assert(udp.polls == polls + 1);
+  assert(udp.polls == apPolls + 1);
 }
 int main(int argc,char **argv) {
   setupOscRuntime(calibrate);
@@ -110,8 +138,13 @@ int main(int argc,char **argv) {
     calls=calibrationCalls;receive(wrong);assert(calibrationCalls==calls);
     Packet truncated=message;--truncated.size;receive(truncated);assert(calibrationCalls==calls);
     fakeUdp().incoming.push_back({16889,std::vector<uint8_t>(MaxPacket+1,0)});pollOscRuntime();assert(calibrationCalls==calls);
-    WiFi.enableAP(true);receive(message);assert(calibrationCalls==calls);fakeUdp().incoming.clear();WiFi.enableAP(false);
-    receive(message);assert(calibrationCalls==calls+1);
+    WiFi.link=0;WiFi.enableAP(true);
+    sends=fakeUdp().sends;
+    receive(message);assert(calibrationCalls==calls+1&&fakeUdp().sends==sends+1);
+    assert(fakeUdp().lastSent==std::vector<uint8_t>(ack.data,ack.data+ack.size));
+    assert(fakeUdp().lastLocalPort==c.listenPort);
+    WiFi.enableAP(false);WiFi.link=WL_CONNECTED;
+    receive(message);assert(calibrationCalls==calls+2);
     std::cout<<"PASS: Pure Data numeric calibration, persisted config, UDP poll, callback and acknowledgement\n";return 0;
   }
   if(argc>1){failNvs=std::string(argv[1])=="--fail-nvs";failListener=std::string(argv[1])=="--fail-listener";}

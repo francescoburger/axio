@@ -35,11 +35,13 @@ def check_message(message, definition, device_id):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--config',type=Path,required=True)
-    p.add_argument('--tracker-ip',required=True)
-    p.add_argument('--bind',default='0.0.0.0')
+    p.add_argument('--tracker-ip',required=True,
+                   help='Axio IPv4 address, usually 192.168.4.1 on its access point')
+    p.add_argument('--bind',default='0.0.0.0',help='Local receiver IPv4 address. Defaults to all interfaces.')
     p.add_argument('--duration',type=float,default=10)
     p.add_argument('--serial-port',help='Optional: read CONFIG GET and METRICS before/after')
-    p.add_argument('--calibrate','--tare',dest='calibrate',action='store_true',help='CHANGES RAM references; requires enabled ACK (--tare: legacy alias)')
+    p.add_argument('--calibrate','--tare',dest='calibrate',action='store_true',
+                   help='Send a calibration command to the configured listen port. Changes RAM references and requires an enabled acknowledgement.')
     p.add_argument('--report',type=Path,required=True)
     a=p.parse_args()
     if not math.isfinite(a.duration) or a.duration<=0:

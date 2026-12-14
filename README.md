@@ -54,8 +54,14 @@ shows measured voltage when available.
    the Tracker ID in an address. The interval requests a send cadence based
    on fresh motion samples.
 3. Select **Validate** to check the draft, then **Apply** to save and activate it.
-   For remote calibration, the default command is `/calibration` on UDP port
-   `16889` while Axio is connected to Wi-Fi with its access point closed.
+
+## Calibrate over OSC
+
+Hold Axio in the pose you want to use as the orientation reference and send
+`/calibration` to the tracker's IP on UDP port `16889`. If you customized
+**Calibration Address** or **Listen Port** under **OSC → Advanced**, use those
+values. Enable **Calibration Acknowledgement** to send a confirmation to the
+selected OSC destination.
 
 ## Power and LED feedback
 

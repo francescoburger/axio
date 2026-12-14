@@ -25,7 +25,7 @@ struct Network {
   WiFiUDP ports[2]; unsigned active=0; bool staged=false;
   bool (*callback)()=nullptr;
   IPAddress boundIp{0,0,0,0}, stagedIp{0,0,0,0};
-  bool bound=false, boundInAp=false;
+  bool bound=false, boundInAp=false, stagedInAp=false;
   uint32_t lastBind=0;bool triedBind=false;uint64_t bindFailures=0;
 
   static bool apMode() { return (WiFi.getMode() & WIFI_AP) != 0; }
@@ -39,7 +39,6 @@ struct Network {
   bool ready() const {
     return bound && boundInAp == apMode() && sourceIp(boundInAp) == boundIp;
   }
-  bool listening() const { return bound && !boundInAp; }
   void closeActive() {
     ports[active].stop();
     bound = false;
@@ -57,8 +56,7 @@ struct Network {
     if (uint32_t(ip) && !bound && (!triedBind || now - lastBind >= 1000)) {
       lastBind = now;
       triedBind = true;
-      // AP sends from an ephemeral port. The command listener is STA-only.
-      bound = ports[active].begin(ip, ap ? 0 : port) == 1;
+      bound = ports[active].begin(ip, port) == 1;
       if (!bound) {
         ports[active].stop();
         ++bindFailures;
@@ -74,9 +72,9 @@ struct Network {
   }
   bool calibrate() {return callback&&callback();}
   bool prepare(uint16_t oldPort,uint16_t newPort) {
-    if (apMode()) return true;
-    stagedIp = sourceIp(false);
-    if (!uint32_t(stagedIp) || (oldPort == newPort && listening() && stagedIp == boundIp)) return true;
+    stagedInAp = apMode();
+    stagedIp = sourceIp(stagedInAp);
+    if (!uint32_t(stagedIp) || (oldPort == newPort && bound && stagedInAp == boundInAp && stagedIp == boundIp)) return true;
     staged = ports[1-active].begin(stagedIp, newPort) == 1;
     if (!staged) ports[1-active].stop();
     return staged;
@@ -87,7 +85,7 @@ struct Network {
     closeActive();
     active = 1-active;
     bound = true;
-    boundInAp = false;
+    boundInAp = stagedInAp;
     boundIp = stagedIp;
     staged = false;
   }
@@ -127,7 +125,7 @@ void tickOscRuntime(const axio::Sample &sample,uint64_t now) {
 }
 void pollOscRuntime() {
   network.sync(engine.get().listenPort);
-  if (!network.listening() || !network.ready()) return;
+  if (!network.ready()) return;
   uint64_t start=esp_timer_get_time();
   auto &udp=network.ports[network.active];int size=udp.parsePacket();
   if(size>0) {
@@ -162,7 +160,7 @@ bool oscConfigCommand(const char *id,char *command,char *out) {
   uint64_t start=esp_timer_get_time();
   const char *error=axio::osc::parse(command+(apply?13:16),candidate);
   if(!error&&apply) {
-    error=axio::osc::apply(candidate,network,journal,engine,network.listening());
+    error=axio::osc::apply(candidate,network,journal,engine,network.ready());
     if(!error){source="applied";resetOscMetrics();}
   }
   uint64_t elapsed=esp_timer_get_time()-start;
@@ -175,7 +173,7 @@ void oscMetricsJson(char *out,size_t cap) {
   uint64_t window=uint64_t(esp_timer_get_time())-metricEpoch;
   size_t n=snprintf(out,cap,"{\"window_us\":%llu,\"udp_attempts\":%llu,\"udp_queued\":%llu,\"delivery_verified\":false,\"suspended_no_sta\":%llu,\"suspended_listener\":%llu,\"suspended_ap\":%llu,\"listener_failures\":%llu,\"udp_errors\":%llu,\"malformed_commands\":%llu,\"max_send_us\":%llu,\"max_receive_us\":%llu,\"max_config_us\":%llu,\"config_source\":\"%s\",\"listening\":%s,\"messages\":[",
     (unsigned long long)window,(unsigned long long)m.udpAttempts,(unsigned long long)m.udpQueued,(unsigned long long)suspendedNoSta,(unsigned long long)suspendedListener,(unsigned long long)suspendedAp,(unsigned long long)network.bindFailures,(unsigned long long)(m.udpAttempts-m.udpQueued),(unsigned long long)m.malformed,
-    (unsigned long long)m.maxSendUs,(unsigned long long)m.maxReceiveUs,(unsigned long long)m.maxApplyUs,source,network.listening()?"true":"false");
+    (unsigned long long)m.maxSendUs,(unsigned long long)m.maxReceiveUs,(unsigned long long)m.maxApplyUs,source,network.ready()?"true":"false");
   for(unsigned i=0;i<engine.get().messageCount&&n<cap;++i) {
     char timing[80];const auto &message=engine.get().messages[i];
     if(engine.get().schema==2)snprintf(timing,sizeof(timing),"\"requested_hz\":null,\"interval_ms\":%u",message.intervalMs);
@@ -189,7 +187,7 @@ const char *applyDashboardOsc(const char *json,bool apply){
   const char *error=axio::osc::parse(json,candidate);
   if(!error&&(!candidate.hasEditor||candidate.schema!=2))return "single_editor_required";
   if(!error&&strcmp(candidate.id,engine.get().id))return "tracker_id_is_global";
-  if(!error&&apply){error=axio::osc::apply(candidate,network,journal,engine,network.listening());if(!error){source="applied";resetOscMetrics();}}
+  if(!error&&apply){error=axio::osc::apply(candidate,network,journal,engine,network.ready());if(!error){source="applied";resetOscMetrics();}}
   return error;
 }
 
@@ -199,7 +197,7 @@ const char *initializeDashboardOsc(const char *hardware){
   if(!strcmp(source,"default"))snprintf(candidate.id,sizeof(candidate.id),"%s",hardware);
   axio::osc::Editor editor;
   const char *error=axio::osc::compileEditor(editor,candidate,candidate);
-  if(!error)error=axio::osc::apply(candidate,network,journal,engine,network.listening());
+  if(!error)error=axio::osc::apply(candidate,network,journal,engine,network.ready());
   if(!error){source="dashboard";resetOscMetrics();}
   return error;
 }
@@ -207,7 +205,7 @@ const char *changeTrackerId(const char *id){
   if(!id||!*id||strlen(id)>16)return "invalid_id";
   candidate=engine.get();strcpy(candidate.id,id);
   const char *error=candidate.hasEditor?axio::osc::compileEditor(candidate.editor,candidate,candidate):axio::osc::validate(candidate);
-  if(!error)error=axio::osc::apply(candidate,network,journal,engine,network.listening());
+  if(!error)error=axio::osc::apply(candidate,network,journal,engine,network.ready());
   if(!error){source="applied";resetOscMetrics();}
   return error;
 }
