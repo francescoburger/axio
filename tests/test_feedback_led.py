@@ -13,7 +13,7 @@ class FeedbackLedTests(unittest.TestCase):
         binary=ROOT/'.build/tests'/name
         binary.parent.mkdir(parents=True,exist_ok=True)
         p=subprocess.run([shutil.which('c++'),'-std=c++11','-Wall','-Wextra','-Werror',*defines,
-                          '-I',str(ROOT/'tests/stubs/runtime'),'-I',str(ROOT/'firmware/Axio'),
+                          '-I',str(ROOT/'tests/stubs/runtime'),'-I',str(ROOT/'tests/stubs'),'-I',str(ROOT/'firmware/Axio'),
                           *[str(ROOT/p) for p in paths],'-o',str(binary)],capture_output=True,text=True)
         self.assertEqual(p.returncode,0,p.stderr)
         p=subprocess.run([str(binary)],capture_output=True,text=True,timeout=5)
@@ -27,7 +27,14 @@ class FeedbackLedTests(unittest.TestCase):
             with self.subTest(board=board):
                 self.compile_run('feedback_led_runtime_'+board,
                                  ['tests/feedback_led_runtime_harness.cpp','firmware/Axio/src/power/FeedbackLedRuntime.cpp'],
-                                 ['-DARDUINO_XIAO_ESP32S3'] if board=='s3' else [])
+                                 ['-DCONFIG_IDF_TARGET_ESP32'+board.upper()])
+
+    def test_absent_led_skips_gpio_and_sleep_feedback(self):
+        for board in ('c3','s3'):
+            with self.subTest(board=board):
+                self.compile_run('feedback_led_disabled_'+board,
+                                 ['tests/feedback_led_runtime_harness.cpp','firmware/Axio/src/power/FeedbackLedRuntime.cpp'],
+                                 ['-DCONFIG_IDF_TARGET_ESP32'+board.upper(),'-DFEEDBACK_LED_PIN=-1'])
 
     def test_s3_button_calibration_and_sleep_share_led_runtime(self):
         binary=build(board='s3')

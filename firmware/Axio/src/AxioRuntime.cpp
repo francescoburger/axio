@@ -35,10 +35,8 @@ axio::RecoveryTrace trace(retainedTrace);
 constexpr bool ResumeOscAfterRecovery = true;
 axio::BnoRecovery recovery(trace, ResumeOscAfterRecovery);
 bool awaitingOscDatagram = false;
-#if AXIO_POWER_MODE == AXIO_POWER_SWITCH
 RTC_NOINIT_ATTR uint32_t retainedTrackerRestart;
 axio::TrackerRestart trackerRestart(retainedTrackerRestart);
-#endif
 
 void referenceCalibrated() { calibratedFeedbackLed(uint32_t(millis())); }
 axio::ImuManager<axio::BnoDevice, MonotonicClock> imuManager(sensor, monotonicClock, tracker, calibration, referenceCalibrated);
@@ -71,9 +69,8 @@ bool recoveryLogCommand(const char *id, const char *command, char *out) {
     writer.add("\"boot_id\":%lu,\"retained_events_at_boot\":%u,", (unsigned long)trace.bootId, trace.retainedAtBoot);
     writer.add("\"osc_latched_after_fault\":%s,", recovery.oscLatched() ? "true" : "false");
     writer.add("\"osc_auto_resume\":%s,", ResumeOscAfterRecovery ? "true" : "false");
-#if AXIO_POWER_MODE == AXIO_POWER_SWITCH
-    writer.add("\"tracker_restart_used\":%s,", trackerRestart.used() ? "true" : "false");
-#endif
+    if (AXIO_POWER_MODE == AXIO_POWER_SWITCH)
+      writer.add("\"tracker_restart_used\":%s,", trackerRestart.used() ? "true" : "false");
     writer.add("\"i2c_available\":%s,\"i2c_restarts\":%llu,",
                sensor.i2cAvailable() ? "true" : "false", (unsigned long long)recovery.busRestarts);
     writer.add("\"sample_sequence\":%llu,\"zero_quaternions\":%llu,\"bus_read_errors\":%llu,\"recovery_attempts\":%llu,\"recoveries\":%llu,",
@@ -170,9 +167,8 @@ void acquireSample(bool running) {
   metrics.lastProcessUs = start - acquireStart - metrics.lastReadUs;
   if (metrics.lastProcessUs > metrics.maxProcessUs) metrics.maxProcessUs = metrics.lastProcessUs;
   trace.sampleSequence = tracker.latest.sequence;
-#if AXIO_POWER_MODE == AXIO_POWER_SWITCH
-  if (trace.sampleSequence == 1 && trackerRestart.used()) trace.add(start, "tracker_restart_samples_valid");
-#endif
+  if (AXIO_POWER_MODE == AXIO_POWER_SWITCH && trace.sampleSequence == 1 && trackerRestart.used())
+    trace.add(start, "tracker_restart_samples_valid");
   const bool wasMuted = recovery.oscLatched();
   if (running) recovery.sample(start, axio::Acquisition::Valid);
   tracker.oscRecoveryPaused = recovery.oscLatched();
@@ -197,13 +193,13 @@ void setupAxio() {
                            resetReason == ESP_RST_TASK_WDT || resetReason == ESP_RST_WDT;
   trace.begin(monotonicClock.nowUs(), int32_t(resetReason),
               warmRestart || resetReason == ESP_RST_DEEPSLEEP, warmRestart);
-#if AXIO_POWER_MODE == AXIO_POWER_SWITCH
-  trackerRestart.begin(warmRestart);
-  if (trackerRestart.used()) {
-    recovery.retainOscMute();
-    trace.add(monotonicClock.nowUs(), "tracker_restart_guard_active");
+  if (AXIO_POWER_MODE == AXIO_POWER_SWITCH) {
+    trackerRestart.begin(warmRestart);
+    if (trackerRestart.used()) {
+      recovery.retainOscMute();
+      trace.add(monotonicClock.nowUs(), "tracker_restart_guard_active");
+    }
   }
-#endif
   qualifyPowerWake();
   setCpuFrequencyMhz(160);
   prepareDashboardFlashInfo();
@@ -232,11 +228,11 @@ void loopAxio() {
   usbDiagnostics.poll(Serial, uint32_t(millis()));
   const bool normalBudget = scheduler.remaining(uint32_t(millis())) >= 3;
   tickDashboard(trace.allowHttp(monotonicClock.nowUs(), normalBudget));
-#if AXIO_POWER_MODE == AXIO_POWER_SWITCH
-  const uint64_t now = monotonicClock.nowUs();
-  if (dashboardNetworkAllowed() && recovery.trackerRestartDue() && trackerRestart.claim()) {
-    trace.add(now, "tracker_restart_requested");
-    ESP.restart();
+  if (AXIO_POWER_MODE == AXIO_POWER_SWITCH) {
+    const uint64_t now = monotonicClock.nowUs();
+    if (dashboardNetworkAllowed() && recovery.trackerRestartDue() && trackerRestart.claim()) {
+      trace.add(now, "tracker_restart_requested");
+      ESP.restart();
+    }
   }
-#endif
 }

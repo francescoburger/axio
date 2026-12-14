@@ -11,31 +11,33 @@ ROOT=Path(__file__).resolve().parents[1]
 class PowerControlTests(unittest.TestCase):
     def test_assembly_configuration_matrix(self):
         for board in ('c3','s3'):
+            switch_pin=2 if board=='s3' else 4
+            chip_define='-DCONFIG_IDF_TARGET_ESP32'+board.upper()
             for button,switch,mode,valid in (
-                (1,0,1,True),(0,1,2,True),(1,1,1,True),(1,1,2,True),
-                (0,0,1,False),(0,0,2,False),(0,1,1,False),(1,0,2,False),
-                (1,1,3,False),(2,1,2,False),(1,2,1,False)):
+                ('D3',-1,1,True),(-1,switch_pin,2,True),('D3',switch_pin,1,True),('D3',switch_pin,2,True),
+                (-1,-1,1,False),(-1,-1,2,False),(-1,switch_pin,1,False),('D3',-1,2,False),
+                ('D3',switch_pin,3,False),(-2,switch_pin,2,False),('D3',-2,1,False)):
                 with self.subTest(board=board,button=button,switch=switch,mode=mode):
-                    result=subprocess.run([shutil.which('c++'),'-std=c++11','-fsyntax-only',
-                        '-DARDUINO_XIAO_ESP32'+board.upper(),
-                        f'-DAXIO_BUTTON_PRESENT={button}',f'-DAXIO_SWITCH_PRESENT={switch}',
-                        f'-DAXIO_POWER_MODE={mode}','-I',str(ROOT/'firmware/Axio'),'-x','c++','-'],
+                    result=subprocess.run([shutil.which('c++'),'-std=c++11','-fsyntax-only',chip_define,
+                        f'-DBUTTON_PIN={button}',f'-DPOWER_SWITCH_PIN={switch}',f'-DAXIO_POWER_MODE={mode}',
+                        '-I',str(ROOT/'tests/stubs'),'-I',str(ROOT/'firmware/Axio'),'-x','c++','-'],
                         input='#include "hardware_config.h"\n',capture_output=True,text=True)
                     self.assertEqual(result.returncode==0,valid,result.stderr)
                     if not valid:self.assertIn('error:',result.stderr)
-            for pin in (-1,30,5 if board=='c3' else 4,3 if board=='c3' else 21):
+            for pin in (-2,30,5 if board=='c3' else 4,3 if board=='c3' else 21):
                 with self.subTest(board=board,conflicting_pin=pin):
-                    result=subprocess.run([shutil.which('c++'),'-fsyntax-only',
-                        '-DARDUINO_XIAO_ESP32'+board.upper(),'-DAXIO_SWITCH_PRESENT=1','-DAXIO_BUTTON_PRESENT=1',
-                        f'-DPOWER_SWITCH_PIN={pin}','-I',str(ROOT/'firmware/Axio'),'-x','c++','-'],
+                    result=subprocess.run([shutil.which('c++'),'-std=c++11','-fsyntax-only',chip_define,
+                        '-DBUTTON_PIN=D3',f'-DPOWER_SWITCH_PIN={pin}',
+                        '-I',str(ROOT/'tests/stubs'),'-I',str(ROOT/'firmware/Axio'),'-x','c++','-'],
                         input='#include "hardware_config.h"\n',capture_output=True,text=True)
                     self.assertNotEqual(result.returncode,0,result.stderr)
 
     def test_button_power_with_both_controls_ignores_asserted_switch(self):
         for board in ('c3','s3'):
             with self.subTest(board=board):
-                runtime=build(board=board,defines=['AXIO_BUTTON_PRESENT=1',
-                    'AXIO_SWITCH_PRESENT=1','AXIO_POWER_MODE=AXIO_POWER_BUTTON'],suffix='_both_button')
+                switch_pin=2 if board=='s3' else 4
+                runtime=build(board=board,defines=['BUTTON_PIN=D3',
+                    f'POWER_SWITCH_PIN={switch_pin}','AXIO_POWER_MODE=AXIO_POWER_BUTTON'],suffix='_both_button')
                 result=subprocess.run([str(runtime),'--sleep-button-offline'],capture_output=True,text=True,timeout=5)
                 self.assertEqual(result.returncode,0,result.stderr)
                 self.assertIn('PASS: physical long press',result.stdout)
@@ -44,12 +46,12 @@ class PowerControlTests(unittest.TestCase):
         for board in ('c3','s3'):
             for button in (0,1):
                 with self.subTest(board=board,button=button):
-                    defines=['AXIO_SWITCH_PRESENT=1',f'AXIO_BUTTON_PRESENT={button}']
+                    defines=['BUTTON_PIN=D3',f'POWER_SWITCH_PIN={2 if board=="s3" else 4}'] if button else []
                     binary=ROOT/f'.build/tests/switch_wake_{board}_{button}'
                     binary.parent.mkdir(parents=True,exist_ok=True)
                     command=[shutil.which('c++'),'-std=c++11','-Wall','-Wextra','-Werror',
-                        '-DARDUINO_XIAO_ESP32'+board.upper(),*['-D'+d for d in defines],
-                        '-I',str(ROOT/'tests/stubs/runtime'),'-I',str(ROOT/'firmware/Axio'),
+                        '-DCONFIG_IDF_TARGET_ESP32'+board.upper(),*['-D'+d for d in defines],
+                        '-I',str(ROOT/'tests/stubs/runtime'),'-I',str(ROOT/'tests/stubs'),'-I',str(ROOT/'firmware/Axio'),
                         str(ROOT/'tests/switch_wake_harness.cpp'),
                         str(ROOT/'firmware/Axio/src/power/FeedbackLedRuntime.cpp'),'-o',str(binary)]
                     result=subprocess.run(command,capture_output=True,text=True)
@@ -64,7 +66,7 @@ class PowerControlTests(unittest.TestCase):
 class SwitchDashboardTests(DashboardHttpCase,unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.binary=build(defines=['AXIO_SWITCH_PRESENT=1','AXIO_BUTTON_PRESENT=0'],suffix='_switch_http')
+        cls.binary=build(defines=[],suffix='_switch_http')
 
     def test_switch_capabilities_calibration_and_sleep_rejection(self):
         self.assertEqual(self.snapshot()['controls'],

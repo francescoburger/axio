@@ -52,10 +52,17 @@ class CalibrationRegressionTests(unittest.TestCase):
     def test_frozen_phase0_fixture_and_pins(self):
         fixture = (FIXTURES / 'phase0-Axio.ino').read_bytes()
         self.assertEqual(hashlib.sha256(fixture).hexdigest(), PHASE0_SHA256)
-        header = (ROOT/'firmware/Axio/hardware_config.h').read_text()
-        self.assertRegex(header, r'(?m)^#define SDA_PIN 6(?:\s|$)')
-        self.assertRegex(header, r'(?m)^#define SCL_PIN 7(?:\s|$)')
-        self.assertRegex(header, r'(?m)^#define BNO055_I2C_ADDRESS 0x29(?:\s|$)')
+        source = '''
+#include "hardware_config.h"
+static_assert(SDA_PIN == 6, "XIAO ESP32C3 SDA");
+static_assert(SCL_PIN == 7, "XIAO ESP32C3 SCL");
+static_assert(BNO055_I2C_ADDRESS == 0x29, "BNO055 address");
+'''
+        result = subprocess.run([shutil.which(os.environ.get('CXX', 'c++')), '-std=c++11', '-fsyntax-only',
+                                 '-DCONFIG_IDF_TARGET_ESP32C3', '-I', str(ROOT/'tests/stubs'),
+                                 '-I', str(ROOT/'firmware/Axio'), '-x', 'c++', '-'],
+                                input=source, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_production_calibration_matches_fixed_outputs(self):
         compiler = shutil.which(os.environ.get('CXX', 'c++'))

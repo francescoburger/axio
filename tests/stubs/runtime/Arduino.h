@@ -12,7 +12,7 @@
 #endif
 #define RTC_DATA_ATTR
 #define RTC_IRAM_ATTR
-#if defined(ARDUINO_XIAO_ESP32S3)
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
 constexpr int FakeLedPin=21,FakeLedActive=0;
 #else
 constexpr int FakeLedPin=3,FakeLedActive=1;
@@ -32,12 +32,8 @@ inline FakeDeviceControl &fakeDeviceControl(){static FakeDeviceControl c;return 
 inline void pinMode(int pin,int mode){
   auto &hw=fakeDeviceControl();
   if(pin==FakeLedPin)hw.ledOutput=mode==OUTPUT;
-#if AXIO_BUTTON_PRESENT
-  if(pin==BUTTON_PIN)++hw.buttonModes;
-#endif
-#if AXIO_SWITCH_PRESENT
-  if(pin==POWER_SWITCH_PIN)++hw.switchModes;
-#endif
+  if(AXIO_BUTTON_PRESENT&&pin==BUTTON_PIN)++hw.buttonModes;
+  if(AXIO_SWITCH_PRESENT&&pin==POWER_SWITCH_PIN)++hw.switchModes;
 }
 inline void digitalWrite(int pin,int level){
   if(pin!=FakeLedPin)return;
@@ -47,11 +43,7 @@ inline void digitalWrite(int pin,int level){
 }
 inline int digitalRead(int pin){
   auto &hw=fakeDeviceControl();
-#if AXIO_SWITCH_PRESENT
-  if(pin==POWER_SWITCH_PIN){++hw.switchReads;return hw.switchLevel;}
-#else
-  (void)pin;
-#endif
+  if(AXIO_SWITCH_PRESENT&&pin==POWER_SWITCH_PIN){++hw.switchReads;return hw.switchLevel;}
   ++hw.buttonReads;return hw.button;
 }
 inline unsigned analogReadMilliVolts(int){return fakeDeviceControl().adc;}

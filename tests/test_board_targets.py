@@ -11,23 +11,29 @@ class BoardTargetTests(unittest.TestCase):
     def test_pad_mapping_and_reported_board(self):
         build=ROOT/'.build/tests'
         build.mkdir(parents=True,exist_ok=True)
-        for board,pins in (('C3',(6,7,5,2)),('S3',(5,6,4,1))):
-            with self.subTest(board=board):
-                source='#include "hardware_config.h"\n#include <cstring>\n'
-                for name,value in zip(('SDA_PIN','SCL_PIN','BUTTON_PIN','BATTERY_ADC_PIN'),pins):
-                    source+=f'static_assert({name}=={value},"{name}");\n'
-                ledPin,ledActive=(21,0) if board=='S3' else (3,1)
-                source+=f'static_assert(FEEDBACK_LED_PIN=={ledPin},"LED pin");\n'
-                source+=f'static_assert(FEEDBACK_LED_ACTIVE_LEVEL=={ledActive},"LED polarity");\n'
-                source+='static_assert(AXIO_BUTTON_PRESENT==0 && AXIO_SWITCH_PRESENT==1,"Current assembly");\n'
-                source+='static_assert(POWER_SWITCH_PIN==BUTTON_PIN && POWER_WAKE_PIN==BUTTON_PIN,"Switch replaces D3 button");\n'
-                source+=f'int main(){{return std::strcmp(AXIO_BOARD_NAME,"XIAO_ESP32{board}");}}\n'
-                binary=build/('board_'+board)
-                run=subprocess.run([shutil.which('c++'),'-std=c++11','-DARDUINO_ARCH_ESP32',
-                                    '-DARDUINO_XIAO_ESP32'+board,'-I',str(ROOT/'firmware/Axio'),
-                                    '-x','c++','-','-o',str(binary)],input=source,text=True,capture_output=True)
-                self.assertEqual(run.returncode,0,run.stderr)
-                subprocess.run([str(binary)],check=True)
+        for chip,profiles in (
+            ('C3',{'XIAO_ESP32C3':(6,7,5,2),'ESP32C3_DEV':(8,9,5,0)}),
+            ('S3',{'XIAO_ESP32S3':(5,6,4,1),'ESP32S3_DEV':(8,9,4,1)}),
+        ):
+            for profile,pins in profiles.items():
+                with self.subTest(profile=profile):
+                    source='#include "hardware_config.h"\n#include <cstring>\n'
+                    for name,value in zip(('SDA_PIN','SCL_PIN','POWER_SWITCH_PIN','BATTERY_ADC_PIN'),pins):
+                        source+=f'static_assert({name}=={value},"{name}");\n'
+                    led_pin,led_active=(21,0) if chip=='S3' else (3,1)
+                    source+=f'static_assert(FEEDBACK_LED_PIN=={led_pin},"LED pin");\n'
+                    source+=f'static_assert(FEEDBACK_LED_ACTIVE_LEVEL=={led_active},"LED polarity");\n'
+                    source+='static_assert(!AXIO_BUTTON_PRESENT && AXIO_SWITCH_PRESENT,"Current assembly");\n'
+                    source+='static_assert(POWER_WAKE_PIN==POWER_SWITCH_PIN,"Switch wakes Axio");\n'
+                    source+=f'int main(){{return std::strcmp(AXIO_BOARD_NAME,"{profile}");}}\n'
+                    binary=build/('board_'+profile)
+                    run=subprocess.run([shutil.which('c++'),'-std=c++11','-DARDUINO_ARCH_ESP32',
+                                        f'-DCONFIG_IDF_TARGET_ESP32{chip}',f'-DARDUINO_{profile}',
+                                        f'-DARDUINO_BOARD="{profile}"','-I',str(ROOT/'tests/stubs'),
+                                        '-I',str(ROOT/'firmware/Axio'),'-x','c++','-','-o',str(binary)],
+                                       input=source,text=True,capture_output=True)
+                    self.assertEqual(run.returncode,0,run.stderr)
+                    subprocess.run([str(binary)],check=True)
 
     def test_build_and_upload_share_options_and_separate_artifacts(self):
         configurations=[]

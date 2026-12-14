@@ -9,7 +9,7 @@ inline int esp_sleep_disable_wakeup_source(int source){
   if(source!=ESP_SLEEP_WAKEUP_ALL||hw.failDisableWake)return -1;
   hw.extraWake=false;hw.wakeMode=-1;return ESP_OK;
 }
-#if defined(ARDUINO_XIAO_ESP32S3)
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
 constexpr int ESP_SLEEP_WAKEUP_EXT0=2;
 inline int esp_sleep_enable_ext0_wakeup(int pin,int level){
   if(pin!=POWER_WAKE_PIN||level!=0||fakeDeviceControl().failWake)return -1;

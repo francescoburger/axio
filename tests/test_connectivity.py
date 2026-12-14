@@ -22,7 +22,7 @@ class ConnectivityTests(unittest.TestCase):
         cls.runtime=ROOT/'.build/tests/connectivity_runtime'
         library=Path(os.environ.get('BNO055_LIBRARY',str(Path.home()/'Documents/Arduino/libraries/Adafruit_BNO055')))
         p=subprocess.run([shutil.which(os.environ.get('CXX','c++')),'-std=c++11','-Wall','-Wextra','-Werror',
-                          '-I',str(ROOT/'tests/stubs/runtime'),'-I',str(library),'-I',str(ROOT/'firmware/Axio'),
+                          '-I',str(ROOT/'tests/stubs/runtime'),'-I',str(ROOT/'tests/stubs'),'-I',str(library),'-I',str(ROOT/'firmware/Axio'),
                           str(ROOT/'tests/connectivity_runtime_harness.cpp'),
                           str(ROOT/'firmware/Axio/src/connectivity/ConnectivityRuntime.cpp'),
                           str(ROOT/'firmware/Axio/src/transport/OscRuntime.cpp'),str(ROOT/'firmware/Axio/src/connectivity/ApRuntime.cpp'),str(ROOT/'firmware/Axio/src/connectivity/DiscoveryRuntime.cpp'),'-o',str(cls.runtime)],capture_output=True,text=True)

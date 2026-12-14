@@ -28,7 +28,7 @@ class EngineTests(unittest.TestCase):
                         '-o',str(cls.binary)],check=True,capture_output=True,text=True)
         cls.runtime=ROOT/'.build/tests/osc_runtime'
         subprocess.run([shutil.which(os.environ.get('CXX','c++')),'-std=c++11','-Wall','-Wextra','-Werror',
-                        '-I',str(ROOT/'tests/stubs/runtime'),'-I',str(library),'-I',str(ROOT/'firmware/Axio'),
+                        '-I',str(ROOT/'tests/stubs/runtime'),'-I',str(ROOT/'tests/stubs'),'-I',str(library),'-I',str(ROOT/'firmware/Axio'),
                         str(ROOT/'tests/osc_runtime_harness.cpp'),str(ROOT/'firmware/Axio/src/transport/OscRuntime.cpp'),
                         '-o',str(cls.runtime)],check=True,capture_output=True,text=True)
 

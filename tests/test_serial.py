@@ -25,7 +25,7 @@ class SerialTests(unittest.TestCase):
         library = Path(os.environ.get('BNO055_LIBRARY', str(Path.home()/'Documents/Arduino/libraries/Adafruit_BNO055')))
         subprocess.run([shutil.which(os.environ.get('CXX', 'c++')), '-std=c++11',
                         '-Wall', '-Wextra', '-Werror', '-I', str(library),
-                        '-I', str(ROOT/'firmware/Axio'), str(ROOT/'tests/serial_harness.cpp'),
+                        '-I', str(ROOT/'tests/stubs'), '-I', str(ROOT/'firmware/Axio'), str(ROOT/'tests/serial_harness.cpp'),
                         '-o', str(cls.binary)], check=True, capture_output=True, text=True)
 
     def exchange(self, wire):

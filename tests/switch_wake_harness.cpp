@@ -27,7 +27,7 @@ int main(){
   for(int failure=0;failure<3;++failure){
     hw=FakeDeviceControl();setupFeedbackLed();
     hw.failWake=failure==0;hw.failDisableWake=failure==1;
-#if defined(ARDUINO_XIAO_ESP32S3)
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
     hw.failRtc=failure==2;
 #else
     if(failure==2)continue;

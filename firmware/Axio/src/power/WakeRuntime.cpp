@@ -8,7 +8,7 @@
 #include "../../hardware_config.h"
 #include "WakeHold.h"
 #include "FeedbackLedRuntime.h"
-#if defined(ARDUINO_XIAO_ESP32S3)
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
 #include <driver/rtc_io.h>
 #endif
 
@@ -29,7 +29,7 @@ bool preparePowerSleep(){
   // Arm only the selected physical power control, never a timer or USB.
   if(esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL)!=ESP_OK)return false;
   pinMode(POWER_WAKE_PIN,INPUT_PULLUP);
-#if defined(ARDUINO_XIAO_ESP32S3)
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
   // EXT0 leaves the digital GPIO usable until sleep starts. Keep the RTC
   // pull-up active during sleep for the same button-to-GND circuit.
   const auto pin=static_cast<gpio_num_t>(POWER_WAKE_PIN);
@@ -45,25 +45,23 @@ bool preparePowerSleep(){
 
 namespace {
 void remainOff(){
-#if AXIO_POWER_MODE == AXIO_POWER_SWITCH
-  if(digitalRead(POWER_SWITCH_PIN)==POWER_SWITCH_ACTIVE_LEVEL)return;
-#endif
+  if(AXIO_POWER_MODE==AXIO_POWER_SWITCH&&digitalRead(POWER_SWITCH_PIN)==POWER_SWITCH_ACTIVE_LEVEL)return;
   holdFeedbackLedOff();
-#if AXIO_POWER_MODE == AXIO_POWER_BUTTON
-  // LOW wake is level-triggered. A button held across power restoration (or
-  // pressed again after a rejected wake) must be released before sleep.
-  bool releaseSeen=false;
-  uint64_t releasedAt=0;
-  for(;;){
-    const uint64_t now=uint64_t(esp_timer_get_time());
-    if(digitalRead(BUTTON_PIN)==BUTTON_ACTIVE_LEVEL)releaseSeen=false;
-    else {
-      if(!releaseSeen){releaseSeen=true;releasedAt=now;}
-      if(now-releasedAt>=100000)break;
+  if(AXIO_POWER_MODE==AXIO_POWER_BUTTON){
+    // LOW wake is level-triggered. A button held across power restoration (or
+    // pressed again after a rejected wake) must be released before sleep.
+    bool releaseSeen=false;
+    uint64_t releasedAt=0;
+    for(;;){
+      const uint64_t now=uint64_t(esp_timer_get_time());
+      if(digitalRead(BUTTON_PIN)==BUTTON_ACTIVE_LEVEL)releaseSeen=false;
+      else {
+        if(!releaseSeen){releaseSeen=true;releasedAt=now;}
+        if(now-releasedAt>=100000)break;
+      }
+      delay(1);
     }
-    delay(1);
   }
-#endif
   if(preparePowerSleep())esp_deep_sleep_start();
   // Configuration failure must never fall through into application setup or
   // repeatedly reset. Recovery requires an external reset after fixing it.
@@ -72,18 +70,18 @@ void remainOff(){
 }
 
 void qualifyPowerWake(){
-#if AXIO_POWER_MODE == AXIO_POWER_SWITCH
-#if defined(ARDUINO_XIAO_ESP32S3)
-  rtc_gpio_deinit(static_cast<gpio_num_t>(POWER_SWITCH_PIN));
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+  rtc_gpio_deinit(static_cast<gpio_num_t>(POWER_WAKE_PIN));
 #endif
-  pinMode(POWER_SWITCH_PIN,INPUT_PULLUP);
-  // Switch position is authoritative after cold power-up and every reset.
-  if(digitalRead(POWER_SWITCH_PIN)!=POWER_SWITCH_ACTIVE_LEVEL)remainOff();
-#else
+  if(AXIO_POWER_MODE==AXIO_POWER_SWITCH){
+    pinMode(POWER_SWITCH_PIN,INPUT_PULLUP);
+    // Switch position is authoritative after cold power-up and every reset.
+    if(digitalRead(POWER_SWITCH_PIN)!=POWER_SWITCH_ACTIVE_LEVEL)remainOff();
+    return;
+  }
   const bool fromSleep=esp_reset_reason()==ESP_RST_DEEPSLEEP;
-#if defined(ARDUINO_XIAO_ESP32S3)
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
   const bool fromButton=esp_sleep_get_wakeup_cause()==ESP_SLEEP_WAKEUP_EXT0;
-  rtc_gpio_deinit(static_cast<gpio_num_t>(BUTTON_PIN));
 #else
   const bool fromButton=esp_sleep_get_wakeup_cause()==ESP_SLEEP_WAKEUP_GPIO;
 #endif
@@ -101,5 +99,4 @@ void qualifyPowerWake(){
     if(result==axio::WakeHold::Rejected)remainOff();
     delay(1);
   }
-#endif
 }

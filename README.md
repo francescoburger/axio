@@ -1,7 +1,10 @@
 # Axio
 
-Axio is a wireless motion tracker for the Seeed XIAO ESP32C3 or ESP32S3 and
-Bosch BNO055. It sends motion data over OSC and runs a local web dashboard.
+Axio is a wireless motion tracker that uses the Bosch BNO055. It sends motion
+data over OSC and runs a local web dashboard.
+
+The firmware has been tested on the Seeed XIAO ESP32C3 and XIAO ESP32S3.
+Other boards remain untested.
 
 ## Repository map
 

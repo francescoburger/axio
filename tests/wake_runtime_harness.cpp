@@ -10,7 +10,7 @@ void expectSleep(){
   assert(hw.button==1&&hw.wakeMode==0&&!hw.extraWake);
   assert(hw.ledOnTransitions==0&&hw.ledLevel==!FakeLedActive&&hw.ledHeld&&hw.deepSleepHold);
 }
-#if defined(ARDUINO_XIAO_ESP32S3)
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
 constexpr int ButtonWake=ESP_SLEEP_WAKEUP_EXT0;
 #else
 constexpr int ButtonWake=ESP_SLEEP_WAKEUP_GPIO;
@@ -33,7 +33,7 @@ int main(){
   hw.extraWake=true;assert(preparePowerSleep());assert(!hw.extraWake);
   hw.failDisableWake=true;assert(!preparePowerSleep());hw.failDisableWake=false;
   // The next deliberate hold starts the device, counting boot elapsed time.
-#if defined(ARDUINO_XIAO_ESP32S3)
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
   assert(hw.rtcPullup&&hw.rtcPulldownDisabled);
   hw.failRtc=true;assert(!preparePowerSleep());hw.failRtc=false;
 #endif
@@ -41,7 +41,7 @@ int main(){
   hw.button=0;
   hw.rtcUs=1000000;esp_wake_deep_sleep();
   hw.rtcUs+=axio::WakeHold::HoldUs;qualifyPowerWake();
-#if defined(ARDUINO_XIAO_ESP32S3)
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
   assert(hw.rtcDeinits==1);
   assert(hw.ledOnTransitions==0); // No startup cue during wake qualification.
 #endif
@@ -92,7 +92,7 @@ int main(){
   // Wake configuration errors stay closed without retries, resets or fallthrough.
   for(int failure=0;failure<3;++failure){
     resetHardware();hw.failWake=failure==0;hw.failDisableWake=failure==1;
-#if defined(ARDUINO_XIAO_ESP32S3)
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
     hw.failRtc=failure==2;
 #else
     if(failure==2)continue;

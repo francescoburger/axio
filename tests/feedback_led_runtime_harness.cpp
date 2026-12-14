@@ -5,6 +5,21 @@
 
 int main(){
   auto &hw=fakeDeviceControl();
+  if(FEEDBACK_LED_PIN==-1){
+    hw.deepSleepHold=true;
+    setupFeedbackLed();
+    assert(hw.deepSleepHold);
+    hw.deepSleepHold=false;
+    startFeedbackLed(0);
+    calibratedFeedbackLed(100);
+    beginSleepFeedbackLed(200);
+    assert(sleepFeedbackLedReady());
+    tickFeedbackLed(300);
+    cancelSleepFeedbackLed();
+    holdFeedbackLedOff();
+    assert(!hw.ledOutput&&!hw.ledHeld&&!hw.deepSleepHold&&hw.ledWrites==0);
+    return 0;
+  }
   setupFeedbackLed();
   assert(hw.ledOutput&&hw.ledLevel==!FEEDBACK_LED_ACTIVE_LEVEL);
   assert(!hw.ledHeld&&!hw.deepSleepHold&&hw.ledOnTransitions==0);
