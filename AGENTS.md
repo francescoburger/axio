@@ -15,7 +15,7 @@
   it supersedes the previous random-secret requirement. WPA2 remains mandatory.
 - `reference/HandTrackerV1_1.ino` is immutable: no renaming, fixes,
   formatting or replacement. Expected hash in `tests/test_baseline.py` and
-  `docs/baseline-v1.1.md`. Document historical defects rather than fixing them.
+  `docs/firmware.md`. Document historical defects rather than fixing them.
 - Preserve quaternion **and yaw** reference calibration exactly, including
   multiplication order, truncation toward zero, C++ remainder, precision and
   operation order. Do not substitute inverses, normalization, clamps or
@@ -43,10 +43,11 @@
   `python3 -B -m unittest discover -s tests -v`. These do not upload firmware.
 - Classify every check as PASS, FAIL or NOT RUN; record limits and warnings.
   Never invent hardware results; OSC reception does not measure the IMU rate.
-- Keep active and newly written documentation, CLI help and user-facing text
-  in English. Historical reports belong in `docs/archive/`, retain their
-  original language and evidence, and are indexed by its English README.
-  Do not rewrite immutable sources to translate their historical comments.
+- Keep documentation, CLI help and user-facing text in English. Put user
+  guidance in the root README and the PCB and enclosure projects. Keep
+  firmware maintenance notes in `docs/firmware.md`. Original development and
+  verification reports remain in Git history. Do not rewrite immutable
+  sources to translate historical comments.
 
 Product and future-phase constraints:
 
