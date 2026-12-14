@@ -1,4 +1,4 @@
-"""3C policy/cache with a fake driver; runtime integration lives in test_connectivity."""
+"""Discovery policy and peer cache with a simulated driver."""
 import os
 from pathlib import Path
 import shutil

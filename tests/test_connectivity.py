@@ -1,4 +1,4 @@
-"""Checkpoint 3A: real production policy/journal with a synthetic clock and faults."""
+"""Production connectivity policy and journals with simulated clocks and faults."""
 from pathlib import Path
 import json
 import os
@@ -9,6 +9,7 @@ import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
+from support_osc import capacity_config
 
 class ConnectivityTests(unittest.TestCase):
     @classmethod
@@ -121,9 +122,7 @@ class ConnectivityTests(unittest.TestCase):
         self.assertTrue(b['listening']);self.assertGreater(b['udp_attempts'],0)
 
     def test_max_osc_and_network_diagnostic_response(self):
-        # Import the existing capacity fixtures, with no changes to OSC schema 1.
-        from osc_benchmark import scenarios
-        config=list(scenarios('127.0.0.1'))[-1]['config']
+        config=capacity_config(8, 16, 100)
         commands=[f'AXIO {i} WIFI SET {i} '+('s'*31+str(i)).encode().hex()+' '+b'password'.hex() for i in range(1,8)]
         commands+=['AXIO a CONFIG APPLY '+json.dumps(config,separators=(',',':')),
                    '@UP','AXIO b METRICS','AXIO c WIFI GET','AXIO d WIFI SET 0 6578747261 -']

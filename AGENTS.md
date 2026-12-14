@@ -13,9 +13,11 @@
   does not extend hardware or feature permissions.
 - The fixed AP password `12345678` was explicitly requested by the user;
   it supersedes the previous random-secret requirement. WPA2 remains mandatory.
-- `reference/HandTrackerV1_1.ino` is immutable: no renaming, fixes,
-  formatting or replacement. Expected hash in `tests/test_baseline.py` and
+- The immutable V1.1 baseline lives in Git history at
+  `6f6e6c0:reference/HandTrackerV1_1.ino`. Its expected hash is in
   `docs/firmware.md`. Document historical defects rather than fixing them.
+  Calibration regressions use the fixed Axio outputs in
+  `tests/fixtures/calibration-vectors.txt`.
 - Preserve quaternion **and yaw** reference calibration exactly, including
   multiplication order, truncation toward zero, C++ remainder, precision and
   operation order. Do not substitute inverses, normalization, clamps or
@@ -39,7 +41,7 @@
   actions without approval. No publishing or remote pushes.
 - Avoid unnecessary dependencies. Scripts, builds, caches and tests write to
   `.build/`; captures go to `captures/`. Do not commit credentials or captures.
-- Commands: `bash scripts/compile.sh`, `bash scripts/compile.sh --baseline`,
+- Commands: `bash scripts/compile.sh`,
   `python3 -B -m unittest discover -s tests -v`. These do not upload firmware.
 - Classify every check as PASS, FAIL or NOT RUN; record limits and warnings.
   Never invent hardware results; OSC reception does not measure the IMU rate.

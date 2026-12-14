@@ -21,13 +21,6 @@
 #error "Axio USB diagnostics require USB CDC On Boot: Enabled"
 #endif
 
-#ifndef AXIO_BUILD_DEBUG
-#define AXIO_BUILD_DEBUG 0
-#endif
-#ifndef AXIO_DEBUG_RESUME_OSC
-#define AXIO_DEBUG_RESUME_OSC 0
-#endif
-
 namespace {
 struct MonotonicClock {
   uint64_t nowUs() const { return uint64_t(esp_timer_get_time()); }
@@ -39,7 +32,7 @@ axio::Calibration calibration;
 axio::Scheduler scheduler;
 RTC_NOINIT_ATTR axio::RecoveryTrace::Storage retainedTrace;
 axio::RecoveryTrace trace(retainedTrace);
-constexpr bool ResumeOscAfterRecovery = !AXIO_BUILD_DEBUG || AXIO_DEBUG_RESUME_OSC;
+constexpr bool ResumeOscAfterRecovery = true;
 axio::BnoRecovery recovery(trace, ResumeOscAfterRecovery);
 bool awaitingOscDatagram = false;
 #if AXIO_POWER_MODE == AXIO_POWER_SWITCH
@@ -71,8 +64,8 @@ bool recoveryLogCommand(const char *id, const char *command, char *out) {
   static char data[4096];
   axio::JsonWriter writer(data, sizeof(data));
   if (!strcmp(command, "DEBUG STATUS")) {
-    writer.add("{\"variant\":\"%s\",\"uptime_us\":%llu,\"reset_reason\":%u,\"recovery\":\"%s\",",
-               AXIO_BUILD_DEBUG ? "AxioDebug" : "Axio", (unsigned long long)monotonicClock.nowUs(),
+    writer.add("{\"variant\":\"Axio\",\"uptime_us\":%llu,\"reset_reason\":%u,\"recovery\":\"%s\",",
+               (unsigned long long)monotonicClock.nowUs(),
                unsigned(esp_reset_reason()), recovery.status());
     writer.add("\"sensor_restarts\":%lu,", (unsigned long)trace.sensorRestarts());
     writer.add("\"boot_id\":%lu,\"retained_events_at_boot\":%u,", (unsigned long)trace.bootId, trace.retainedAtBoot);
@@ -141,12 +134,6 @@ struct DiagnosticPlatform {
   axio::RuntimeStatus status() { return oscRuntimeStatus(); }
   bool configCommand(const char *id, char *command, char *out) {
     if (recoveryLogCommand(id, command, out)) return true;
-#if AXIO_BUILD_DEBUG
-    if (!strcmp(command, "AP REKEY")) {
-      axio::SerialProtocol::reply(out, id, "debug_configuration_read_only");
-      return true;
-    }
-#endif
     return connectivityCommand(id, command, out) || oscConfigCommand(id, command, out);
   }
   void connectivityJson(char *out, size_t cap) { ::connectivityJson(out, cap); }
@@ -223,7 +210,6 @@ void setupAxio() {
   Serial.setRxBufferSize(decltype(usbDiagnostics)::RxCapacity);
   Serial.begin(115200);
   Serial.setTxTimeoutMs(0);
-  if (AXIO_BUILD_DEBUG) Serial.println("# AxioDebug");
   setupLegacyTransport(legacyCalibration);
   imuManager.begin();
   trace.add(monotonicClock.nowUs(), tracker.sensor == axio::SensorStatus::InitFailed ? "bno_init_failed" : "bno_init_ready");

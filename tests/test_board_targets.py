@@ -42,10 +42,17 @@ class BoardTargetTests(unittest.TestCase):
         self.assertNotEqual(configurations[0][0],configurations[1][0])
         self.assertNotEqual(configurations[0][1],configurations[1][1])
 
-    def test_invalid_target_and_s3_baseline_rejected_before_build(self):
+    def test_invalid_target_rejected_before_build(self):
         for args in (['scripts/compile.sh','--board','other'],
-                     ['scripts/compile.sh','--board','s3','--baseline'],
                      ['scripts/upload.sh','--board','other','--port','unused']):
             run=subprocess.run(['bash',*args],cwd=ROOT,capture_output=True,text=True)
             self.assertEqual(run.returncode,2,run.stdout+run.stderr)
             self.assertIn('FAIL:',run.stderr)
+
+    def test_obsolete_baseline_option_rejected_before_build(self):
+        for board in ('c3','s3'):
+            with self.subTest(board=board):
+                run=subprocess.run(['bash','scripts/compile.sh','--board',board,'--baseline'],
+                                   cwd=ROOT,capture_output=True,text=True)
+                self.assertEqual(run.returncode,2,run.stdout+run.stderr)
+                self.assertIn('Usage:',run.stderr)

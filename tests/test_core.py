@@ -4,7 +4,20 @@ from pathlib import Path
 import shutil
 import subprocess
 import unittest
-from test_baseline import ROOT, extract
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def extract(source, name):
+    start = source.index('void ' + name + '(')
+    brace = source.index('{', start)
+    depth = 1
+    end = brace + 1
+    while depth:
+        depth += (source[end] == '{') - (source[end] == '}')
+        end += 1
+    return source[start:end]
+
 
 class CoreTests(unittest.TestCase):
     def test_state_calibration_errors_and_scheduler(self):

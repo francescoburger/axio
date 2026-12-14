@@ -1,5 +1,6 @@
 """Production OSC engine, configuration and NVS journal exercised without XIAO."""
 import copy
+from itertools import product
 import json
 import os
 from pathlib import Path
@@ -12,8 +13,8 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from osc_receiver import decode_packet
 from osc_config import preset, normalize_calibration
-from osc_benchmark import scenarios
 from osc_hardware_test import check_message, osc_string
+from support_osc import capacity_config
 
 
 class EngineTests(unittest.TestCase):
@@ -165,9 +166,10 @@ class EngineTests(unittest.TestCase):
             self.assertNotEqual(self.validate(text).returncode,0)
 
     def test_resource_and_packet_limits(self):
-        for scenario in scenarios('127.0.0.1'):
-            result=self.validate(scenario['config'])
-            self.assertEqual(result.returncode,0,(scenario['name'],result.stdout))
+        for destinations, messages, hz in product((1, 2, 4, 8), (4, 8, 16), (25, 50, 100)):
+            with self.subTest(destinations=destinations, messages=messages, hz=hz):
+                result = self.validate(capacity_config(destinations, messages, hz))
+                self.assertEqual(result.returncode, 0, result.stdout)
         row=preset('Custom');row['messages']=[dict(address='/large/'+str(i),hz=100,bundle=True,
              fields=['q0']*16,destinations=[0]) for i in range(16)]
         self.assertEqual(self.validate(row).stdout.strip(),'packet_too_large')
@@ -220,7 +222,7 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(rows[5]['data']['config_engine'])
 
     def test_runtime_maximum_configuration_jsonl(self):
-        config=list(scenarios('127.0.0.1'))[-1]['config']
+        config=capacity_config(8, 16, 100)
         wire=json.dumps(config,separators=(',',':'))
         self.assertGreater(len(wire),1024)
         commands=['AXIO 1 CONFIG APPLY '+wire,'AXIO 2 CONFIG GET','AXIO 3 METRICS']
@@ -250,9 +252,6 @@ class EngineTests(unittest.TestCase):
             invalid=dict(row);invalid[key]=value
             with self.subTest(key=key),self.assertRaises(ValueError):check_message(invalid,definition,'3')
         self.assertEqual(osc_string('/calibration'),b'/calibration\0\0\0\0')
-        matrix=list(scenarios('127.0.0.1'))
-        self.assertEqual(len(matrix),36)
-        self.assertTrue(all(s['result']=='NOT RUN' for s in matrix))
 
 
 if __name__=='__main__':

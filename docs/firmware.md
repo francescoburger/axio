@@ -15,13 +15,11 @@ on boot. `setupAxio()` sets the running CPU to 160 MHz on both targets, even
 when the S3 build profile selects 240 MHz.
 
 Firmware build artifacts and local test output go under `.build/`. The
-following commands build or test without uploading. The immutable baseline
-build is C3-only and is the reason WiFiManager is in the toolchain lock.
+following commands build or test without uploading.
 
 ```sh
 bash scripts/compile.sh --board c3
 bash scripts/compile.sh --board s3
-bash scripts/compile.sh --baseline
 python3 -B -m unittest discover -s tests -v
 ```
 
@@ -66,11 +64,16 @@ precision are part of the contract in
 - Preserve the original precision and values without normalization or clamping.
   The browser may normalize its display quaternion independently.
 
-The immutable [V1.1 sketch](../reference/HandTrackerV1_1.ino) has SHA-256
+[`test_calibration_regression.py`](../tests/test_calibration_regression.py)
+compares production calibration with 1,345 fixed inputs and exact Axio outputs
+in [`calibration-vectors.txt`](../tests/fixtures/calibration-vectors.txt).
+Each row contains one input and its expected output, separated by ` | `.
+The host test also checks an independent Python implementation and verifies
+the frozen [Phase 0 fixture](../tests/fixtures/phase0-Axio.ino) by SHA-256.
+
+The immutable V1.1 sketch lives at `6f6e6c0:reference/HandTrackerV1_1.ino` in
+Git history. Its SHA-256 is
 `40c8113e8cb8d0ef0229ffc50282933e889a94c3e8795f8dac942a1968aaf259`.
-[`test_baseline.py`](../tests/test_baseline.py) checks that hash, the frozen
-[Phase 0 fixture](../tests/fixtures/phase0-Axio.ino), and historical vectors.
-The production core regressions also exercise the mathematical contract.
 
 [`BnoRecovery.h`](../firmware/Axio/src/core/BnoRecovery.h) confirms a runtime
 fault after three consecutive bad samples following a valid sample. An

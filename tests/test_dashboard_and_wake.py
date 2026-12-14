@@ -1,10 +1,11 @@
-"""Phase 4 bounded HTTP parser and user-provided battery math; no device claims."""
+"""Dashboard HTTP limits, battery measurements and power transitions on the host."""
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import unittest
 ROOT=Path(__file__).resolve().parents[1]
-class Phase4Tests(unittest.TestCase):
+class DashboardAndWakeTests(unittest.TestCase):
     def test_low_wake_mode_and_short_press_rejection(self):
         for board,switch in ((board,switch) for board in ('c3','s3') for switch in (0,1)):
             with self.subTest(board=board,switch=switch):
@@ -20,16 +21,16 @@ class Phase4Tests(unittest.TestCase):
                 subprocess.run([str(binary)],check=True,timeout=3)
 
     def test_http_budgets_origin_token_timeout_and_battery_math(self):
-        binary=ROOT/'.build/tests/phase4'
+        binary=ROOT/'.build/tests/dashboard_http'
         binary.parent.mkdir(parents=True,exist_ok=True)
         subprocess.run([shutil.which('c++'),'-std=c++11','-Wall','-Wextra','-Werror',
                         '-Wno-misleading-indentation','-I',str(ROOT/'firmware/Axio'),
-                        str(ROOT/'tests/phase4_harness.cpp'),'-o',str(binary)],check=True,capture_output=True,text=True)
+                        str(ROOT/'tests/dashboard_http_harness.cpp'),'-o',str(binary)],check=True,capture_output=True,text=True)
         subprocess.run([str(binary)],check=True,capture_output=True,text=True)
 
     def test_dashboard_routes_acknowledgements_and_power_sequence(self):
         binary=ROOT/'.build/tests/dashboard_service'
-        library=Path.home()/'Documents/Arduino/libraries/Adafruit_BNO055'
+        library=Path(os.environ.get('BNO055_LIBRARY', str(Path.home()/'Documents/Arduino/libraries/Adafruit_BNO055')))
         p=subprocess.run([shutil.which('c++'),'-std=c++11','-Wall','-Wextra','-Werror',
                         '-Wno-misleading-indentation','-I',str(library),'-I',str(ROOT/'firmware/Axio'),
                         str(ROOT/'tests/dashboard_service_harness.cpp'),'-o',str(binary)],capture_output=True,text=True)
