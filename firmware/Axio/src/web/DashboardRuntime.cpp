@@ -17,8 +17,10 @@
 #endif
 #include "../core/BnoDevice.h"
 #include "../core/TrackerState.h"
+#include "../diagnostics/DiagnosticService.h"
 #include "../diagnostics/RecoveryTrace.h"
 #include "../power/Battery.h"
+#include "../power/PowerConfig.h"
 #include "../power/PowerController.h"
 #include "../power/SleepButton.h"
 #include "../power/WakeHold.h"
@@ -47,7 +49,7 @@ enum Deferred {Nothing,ApplyNetwork,ApplyIdentity};Deferred deferred=Nothing;uin
 void closeServer();
 struct PowerPlatform {
   bool pressed(){
-    return AXIO_BUTTON_PRESENT && digitalRead(BUTTON_PIN)==BUTTON_ACTIVE_LEVEL;
+    return AXIO_BUTTON_PRESENT && digitalRead(BUTTON_PIN)==LOW;
   }
   bool prepareWake(){
     return preparePowerSleep();
@@ -125,7 +127,7 @@ struct Platform {
     w.add("{\"device\":{\"id\":\"%s\",\"mac\":\"%02X:%02X:%02X:%02X:%02X:%02X\",\"ip\":",c.id,mac[0],mac[1],mac[2],mac[3],mac[4],mac[5]);ip(w,boundAp?WiFi.softAPIP():WiFi.localIP());
     const char *oscStatus=configurationError?"Configuration error":tracker->oscRecoveryPaused?"Muted after fault":
                           oscRuntimeCanSend()?"Active":"Suspended";
-    w.add(",\"hostname\":\"%s.local\",\"ap_ssid\":\"%s\",\"board\":\"%s\",\"version\":\"4.0.0-dev\",\"osc_status\":\"%s\"},",discoveryHostname(),apSsid(),AXIO_BOARD_NAME,oscStatus);
+    w.add(",\"hostname\":\"%s.local\",\"ap_ssid\":\"%s\",\"board\":\"%s\",\"version\":\"4.0.0-dev\",\"osc_status\":\"%s\"},",discoveryHostname(),apSsid(),axio::BoardName,oscStatus);
     w.add("\"controls\":{\"button_present\":%s,\"switch_present\":%s,\"power_mode\":\"%s\"},",AXIO_BUTTON_PRESENT?"true":"false",AXIO_SWITCH_PRESENT?"true":"false",AXIO_POWER_MODE==AXIO_POWER_SWITCH?"switch":"button");
     w.add("\"status\":{\"wifi_connected\":%s,\"imu\":\"%s\"},\"osc\":",connected?"true":"false",sensorStatus());
     w.raw([&](char *p,size_t n){return axio::osc::serialize(c,p,n);});
@@ -167,7 +169,7 @@ void setupDashboard(axio::TrackerState &state,axio::BnoDevice &device,void (*res
   uint8_t entropy[16];esp_fill_random(entropy,sizeof(entropy));
   const char *digits="0123456789abcdef";for(unsigned i=0;i<16;++i){sessionToken[2*i]=digits[entropy[i]>>4];sessionToken[2*i+1]=digits[entropy[i]&15];}sessionToken[32]=0;
   memset(entropy,0,sizeof(entropy));pinMode(BATTERY_ADC_PIN,INPUT);
-  if(AXIO_BUTTON_PRESENT)pinMode(BUTTON_PIN,BUTTON_USE_PULLUP?INPUT_PULLUP:INPUT);
+  if(AXIO_BUTTON_PRESENT)pinMode(BUTTON_PIN,INPUT_PULLUP);
   if(AXIO_SWITCH_PRESENT)pinMode(POWER_SWITCH_PIN,INPUT_PULLUP);
   configurationError=initializeDashboardOsc(discoveryHardware());
   setApTrackerId(oscConfiguration().id);setDiscoveryTrackerId(oscConfiguration().id);strcpy(appliedId,oscConfiguration().id);
@@ -176,7 +178,7 @@ bool dashboardImuAllowed(){return powerController.imuAllowed();}
 void tickDashboard(bool allowWork){
   const uint32_t buttonNow=millis();
   tickFeedbackLed(buttonNow);
-  if(AXIO_POWER_MODE==AXIO_POWER_SWITCH&&digitalRead(POWER_SWITCH_PIN)!=POWER_SWITCH_ACTIVE_LEVEL&&!powerController.busy())
+  if(AXIO_POWER_MODE==AXIO_POWER_SWITCH&&digitalRead(POWER_SWITCH_PIN)!=LOW&&!powerController.busy())
     powerController.request(true,buttonNow,false,true);
   if(AXIO_BUTTON_PRESENT){
     const auto buttonEvent=sleepButton.tick(buttonNow,powerPlatform.pressed(),deferred==Nothing&&!powerController.busy()&&tracker->sensor==axio::SensorStatus::Ready);

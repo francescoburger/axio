@@ -4,8 +4,8 @@
 
 The [sketch](../firmware/Axio/Axio.ino) delegates setup and the loop to
 [`AxioRuntime.cpp`](../firmware/Axio/src/AxioRuntime.cpp). Arduino builds the
-sketch and its `src/` tree together. Board pin definitions, the BNO055 I²C
-address `0x29`, LED polarity and compile-time power selection live in
+sketch and its `src/` tree together. GPIO numbers, the BNO055 I²C
+address `0x29` and LED polarity live in
 [`hardware_config.h`](../firmware/Axio/hardware_config.h).
 
 The [toolchain lock](../toolchain.lock.json) records the Arduino core and

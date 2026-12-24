@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
-#include "hardware_config.h"
+#include "src/power/PowerConfig.h"
 #ifndef INPUT
 #define INPUT 0
 #define INPUT_PULLUP 2
@@ -12,11 +12,8 @@
 #endif
 #define RTC_DATA_ATTR
 #define RTC_IRAM_ATTR
-#if defined(CONFIG_IDF_TARGET_ESP32S3)
-constexpr int FakeLedPin=21,FakeLedActive=0;
-#else
-constexpr int FakeLedPin=3,FakeLedActive=1;
-#endif
+constexpr int LOW=0;
+constexpr int FakeLedPin=FEEDBACK_LED_PIN,FakeLedActive=FEEDBACK_LED_ACTIVE_LEVEL;
 struct FakeDeviceControl {
   int switchLevel=1;unsigned buttonReads=0,switchReads=0,buttonModes=0,switchModes=0;
   int button=1,wakeMode=-1,wakeCause=0;unsigned adc=1950,restarts=0,sleeps=0;

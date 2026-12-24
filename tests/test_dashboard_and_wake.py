@@ -11,8 +11,8 @@ class DashboardAndWakeTests(unittest.TestCase):
             with self.subTest(board=board,switch=switch):
                 binary=ROOT/(f'.build/tests/wake_runtime_{board}_{switch}')
                 binary.parent.mkdir(parents=True,exist_ok=True)
-                switch_pin=(2 if board=='s3' else 4) if switch else -1
-                defines=['-DBUTTON_PIN=D3',f'-DPOWER_SWITCH_PIN={switch_pin}',
+                switch_pin=4 if switch else -1
+                defines=['-DBUTTON_PIN=5',f'-DPOWER_SWITCH_PIN={switch_pin}',
                          '-DAXIO_POWER_MODE=AXIO_POWER_BUTTON','-DCONFIG_IDF_TARGET_ESP32'+board.upper()]
                 result=subprocess.run([shutil.which('c++'),'-std=c++11','-Wall','-Wextra','-Werror',*defines,
                                        '-I',str(ROOT/'tests/stubs/runtime'),'-I',str(ROOT/'tests/stubs'),'-I',str(ROOT/'firmware/Axio'),

@@ -4,7 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 ROOT=Path(__file__).resolve().parents[1]
-def build(port=17884,board='c3',defines=('BUTTON_PIN=D3','POWER_SWITCH_PIN=-1'),suffix=''):
+def build(port=17884,board='c3',defines=('BUTTON_PIN=5','POWER_SWITCH_PIN=-1'),suffix=''):
     binary=ROOT/('.build/tests/dashboard_runtime'+('_s3' if board=='s3' else '')+suffix)
     binary.parent.mkdir(parents=True,exist_ok=True)
     library=Path(os.environ.get('BNO055_LIBRARY', str(Path.home()/'Documents/Arduino/libraries/Adafruit_BNO055')))

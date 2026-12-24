@@ -59,7 +59,6 @@ static_assert(SCL_PIN == 7, "XIAO ESP32C3 SCL");
 static_assert(BNO055_I2C_ADDRESS == 0x29, "BNO055 address");
 '''
         result = subprocess.run([shutil.which(os.environ.get('CXX', 'c++')), '-std=c++11', '-fsyntax-only',
-                                 '-DCONFIG_IDF_TARGET_ESP32C3', '-I', str(ROOT/'tests/stubs'),
                                  '-I', str(ROOT/'firmware/Axio'), '-x', 'c++', '-'],
                                 input=source, text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)

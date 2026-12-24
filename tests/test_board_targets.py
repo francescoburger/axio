@@ -1,4 +1,5 @@
 """Board pin isolation and build/upload target selection; no hardware access."""
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -8,29 +9,27 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 class BoardTargetTests(unittest.TestCase):
-    def test_pad_mapping_and_reported_board(self):
+    def test_gpio_settings_are_independent_of_reported_board(self):
         build=ROOT/'.build/tests'
         build.mkdir(parents=True,exist_ok=True)
-        for chip,profiles in (
-            ('C3',{'XIAO_ESP32C3':(6,7,5,2),'ESP32C3_DEV':(8,9,5,0)}),
-            ('S3',{'XIAO_ESP32S3':(5,6,4,1),'ESP32S3_DEV':(8,9,4,1)}),
-        ):
-            for profile,pins in profiles.items():
+        library=Path(os.environ.get('BNO055_LIBRARY',str(Path.home()/'Documents/Arduino/libraries/Adafruit_BNO055')))
+        for chip in ('C3','S3'):
+            for profile in (f'XIAO_ESP32{chip}',f'ESP32{chip}_DEV'):
                 with self.subTest(profile=profile):
-                    source='#include "hardware_config.h"\n#include <cstring>\n'
-                    for name,value in zip(('SDA_PIN','SCL_PIN','POWER_SWITCH_PIN','BATTERY_ADC_PIN'),pins):
+                    source='#include "src/power/PowerConfig.h"\n#include "src/diagnostics/DiagnosticService.h"\n'
+                    pins={'SDA_PIN':6,'SCL_PIN':7,'BATTERY_ADC_PIN':2,'POWER_SWITCH_PIN':5,
+                          'BUTTON_PIN':-1,'FEEDBACK_LED_PIN':3,'FEEDBACK_LED_ACTIVE_LEVEL':1}
+                    for name,value in pins.items():
                         source+=f'static_assert({name}=={value},"{name}");\n'
-                    led_pin,led_active=(21,0) if chip=='S3' else (3,1)
-                    source+=f'static_assert(FEEDBACK_LED_PIN=={led_pin},"LED pin");\n'
-                    source+=f'static_assert(FEEDBACK_LED_ACTIVE_LEVEL=={led_active},"LED polarity");\n'
                     source+='static_assert(!AXIO_BUTTON_PRESENT && AXIO_SWITCH_PRESENT,"Current assembly");\n'
                     source+='static_assert(POWER_WAKE_PIN==POWER_SWITCH_PIN,"Switch wakes Axio");\n'
-                    source+=f'int main(){{return std::strcmp(AXIO_BOARD_NAME,"{profile}");}}\n'
+                    source+=f'int main(){{return strcmp(axio::BoardName,"{profile}");}}\n'
                     binary=build/('board_'+profile)
                     run=subprocess.run([shutil.which('c++'),'-std=c++11','-DARDUINO_ARCH_ESP32',
                                         f'-DCONFIG_IDF_TARGET_ESP32{chip}',f'-DARDUINO_{profile}',
-                                        f'-DARDUINO_BOARD="{profile}"','-I',str(ROOT/'tests/stubs'),
-                                        '-I',str(ROOT/'firmware/Axio'),'-x','c++','-','-o',str(binary)],
+                                        f'-DARDUINO_BOARD="{profile}"',
+                                        '-I',str(library),'-I',str(ROOT/'firmware/Axio'),
+                                        '-x','c++','-','-o',str(binary)],
                                        input=source,text=True,capture_output=True)
                     self.assertEqual(run.returncode,0,run.stderr)
                     subprocess.run([str(binary)],check=True)

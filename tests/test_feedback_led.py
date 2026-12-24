@@ -23,11 +23,12 @@ class FeedbackLedTests(unittest.TestCase):
         self.compile_run('feedback_led',['tests/feedback_led_harness.cpp'])
 
     def test_gpio_polarity_sleep_hold_and_recovery_on_both_boards(self):
-        for board in ('c3','s3'):
+        for board,pin,active_level in (('c3',3,1),('s3',21,0)):
             with self.subTest(board=board):
                 self.compile_run('feedback_led_runtime_'+board,
                                  ['tests/feedback_led_runtime_harness.cpp','firmware/Axio/src/power/FeedbackLedRuntime.cpp'],
-                                 ['-DCONFIG_IDF_TARGET_ESP32'+board.upper()])
+                                 ['-DCONFIG_IDF_TARGET_ESP32'+board.upper(),
+                                  f'-DFEEDBACK_LED_PIN={pin}',f'-DFEEDBACK_LED_ACTIVE_LEVEL={active_level}'])
 
     def test_absent_led_skips_gpio_and_sleep_feedback(self):
         for board in ('c3','s3'):

@@ -12,6 +12,7 @@
 #include "diagnostics/UsbDiagnostics.h"
 #include "web/DashboardRuntime.h"
 #include "web/JsonWriter.h"
+#include "power/PowerConfig.h"
 #include "power/WakeHold.h"
 #include "power/FeedbackLedRuntime.h"
 #include "core/BnoRecovery.h"

@@ -1,6 +1,5 @@
 #pragma once
 #include "Arduino.h"
-#include "hardware_config.h"
 #include "esp_wifi.h"
 struct FakeSleep {};
 constexpr int ESP_SLEEP_WAKEUP_ALL=1,ESP_SLEEP_WAKEUP_TIMER=4,ESP_SLEEP_WAKEUP_UNDEFINED=0;
