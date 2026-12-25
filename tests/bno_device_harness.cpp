@@ -21,7 +21,11 @@ int main() {
   axio::BnoDevice device;
   assert(device.begin());
   assert(Wire.sda==SDA_PIN && Wire.scl==SCL_PIN && waited==1000);
-  assert(Adafruit_BNO055::remap==0x21 && Adafruit_BNO055::sign==0x04 && Adafruit_BNO055::crystal==1);
+  const int maps[] = {0x21, 0x24, 0x24, 0x21, 0x24, 0x21, 0x21, 0x24};
+  const int signs[] = {4, 0, 6, 2, 3, 1, 7, 5};
+  assert(Adafruit_BNO055::remap == maps[BNO055_PLACEMENT]);
+  assert(Adafruit_BNO055::sign == signs[BNO055_PLACEMENT]);
+  assert(Adafruit_BNO055::crystal == 1);
   imu::Quaternion q;
   payload(16384,-16384,32767,-32768);
   assert(device.readQuaternion(q));

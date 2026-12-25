@@ -2,7 +2,7 @@
 #include <Adafruit_BNO055.h>
 #include <Adafruit_I2CDevice.h>
 #include <Wire.h>
-#include "../../hardware_config.h"
+#include "BnoPlacement.h"
 #include "BnoStatus.h"
 namespace axio {
 // Same register transactions / conversion factors as Adafruit BNO055 1.6.4,
@@ -43,8 +43,8 @@ class BnoDevice {
       return false;
     }
     delay(1000);
-    bno.setAxisRemap(Adafruit_BNO055::REMAP_CONFIG_P0);
-    bno.setAxisSign(Adafruit_BNO055::REMAP_SIGN_P0);
+    bno.setAxisRemap(static_cast<Adafruit_BNO055::adafruit_bno055_axis_remap_config_t>(bnoPlacement.map));
+    bno.setAxisSign(static_cast<Adafruit_BNO055::adafruit_bno055_axis_remap_sign_t>(bnoPlacement.sign));
     bno.setExtCrystalUse(true);
     // begin(false) initializes the BusIO handle without an extra probe.
     bus.begin(false);

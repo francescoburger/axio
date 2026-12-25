@@ -155,6 +155,8 @@ void skipsWritingTheInternalClockWhenItIsAlreadySelected() {
   f.device.crystalDelay = 80000;
   f.incident();
   f.until("bno_phase_external_samples");
+  assert(f.device.values[AxisMap] == bnoPlacement.map);
+  assert(f.device.values[AxisSign] == bnoPlacement.sign);
   assert(f.device.internalWrites == 0);
   assert(f.find("bno_phase_internal_config")->phase.elapsedUs < 600000);
   assert(f.device.firstExternalModeWrite - f.device.externalWrittenAt >= 600000);
@@ -257,8 +259,8 @@ void keepsLookingForLateSamplesBeforeRestarting() {
   f.device.values[OperationMode] = NdofMode;
   f.device.values[SystemStatus] = FusionRunning;
   f.device.values[Units] = 0x80;
-  f.device.values[AxisMap] = 0x21;
-  f.device.values[AxisSign] = 0x04;
+  f.device.values[AxisMap] = bnoPlacement.map;
+  f.device.values[AxisSign] = bnoPlacement.sign;
   f.until("bno_phase_late_verify");
   assert(f.find("bno_phase_late_samples")->value == 1);
   assert(f.find("bno_phase_late_verify")->value == 1 && !f.recovery.trackerRestartDue());

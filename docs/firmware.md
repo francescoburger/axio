@@ -40,8 +40,9 @@ angles, linear acceleration and gyro sequentially. A successful read publishes
 one complete sample with a new sequence and a monotonic 64-bit completion
 timestamp. On failure it preserves the previous sample and reports the error.
 Those reads span several I²C transactions. Transports use the published sample
-and perform no acquisition. The device starts with axis remap and signs P0
-and enables the external crystal. Startup initialization failure leaves
+and perform no acquisition. Startup and sensor recovery use the axis map and
+signs selected by `BNO055_PLACEMENT` (0–7 for P0–P7, Axio default P0).
+Startup enables the external crystal. Startup initialization failure leaves
 `InitFailed`.
 
 All reference-calibration paths go through `ImuManager::calibrateReference()`.

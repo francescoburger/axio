@@ -1,4 +1,5 @@
 #pragma once
+#include "BnoPlacement.h"
 #include "BnoStatus.h"
 #include "../diagnostics/RecoveryTrace.h"
 
@@ -246,8 +247,8 @@ class BnoRecovery {
       verify(ClockStatus, 0, 0x01),
       verify(SystemTrigger, 0, ExternalClock),
       write(Units, 0x80), verify(Units, 0x80),
-      write(AxisMap, 0x21), verify(AxisMap, 0x21),
-      write(AxisSign, 0x04), verify(AxisSign, 0x04),
+      write(AxisMap, bnoPlacement.map), verify(AxisMap, bnoPlacement.map),
+      write(AxisSign, bnoPlacement.sign), verify(AxisSign, bnoPlacement.sign),
       write(OperationMode, NdofMode, EnterNdofMs), verify(OperationMode, NdofMode, 0x0f),
       verify(SystemStatus, FusionRunning)
     };
@@ -260,7 +261,8 @@ class BnoRecovery {
     };
     static constexpr Step late[] = {
       verify(PageId, 0), verify(ChipId, ExpectedChipId), verify(ClockStatus, 0, 0x01),
-      verify(PowerMode, 0, 0x03), verify(Units, 0x80), verify(AxisMap, 0x21), verify(AxisSign, 0x04),
+      verify(PowerMode, 0, 0x03), verify(Units, 0x80),
+      verify(AxisMap, bnoPlacement.map), verify(AxisSign, bnoPlacement.sign),
       verify(OperationMode, NdofMode, 0x0f), verify(SystemStatus, FusionRunning)
     };
 

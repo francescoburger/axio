@@ -4,6 +4,12 @@
 #define SDA_PIN 6
 #define SCL_PIN 7
 #define BNO055_I2C_ADDRESS 0x29
+
+// 0–7 = P0–P7. See Bosch BNO055 datasheet, §3.4 "Axis remap", p. 27.
+#ifndef BNO055_PLACEMENT
+#define BNO055_PLACEMENT 0
+#endif
+
 #define BATTERY_ADC_PIN 2
 
 // Connect the button and switch to GND. Set an absent component to -1.
