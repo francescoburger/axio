@@ -4,6 +4,7 @@
 #include "../core/TrackerState.h"
 
 namespace axio {
+constexpr char FirmwareVersion[] = "v1.0.0";
 #ifdef ARDUINO_BOARD
 constexpr const char *BoardName = ARDUINO_BOARD;
 #else
@@ -48,7 +49,8 @@ template<class Platform> class DiagnosticService {
     uint64_t now=platform.nowUs();
     if (!strcmp(command,"PING")) strcpy(data,"{\"pong\":true}");
     else if (!strcmp(command,"INFO")) snprintf(data,sizeof(data),
-      "{\"firmware\":\"Axio\",\"version\":\"4.0.0-dev\",\"protocol\":1,\"board\":\"%s\",\"build\":\"%s %s\",\"cdc_on_boot\":true,\"config_engine\":%s}",BoardName,__DATE__,__TIME__,platform.status().engine?"true":"false");
+      "{\"firmware\":\"Axio\",\"version\":\"%s\",\"protocol\":1,\"board\":\"%s\",\"build\":\"%s %s\",\"cdc_on_boot\":true,\"config_engine\":%s}",
+      FirmwareVersion,BoardName,__DATE__,__TIME__,platform.status().engine?"true":"false");
     else if (!strcmp(command,"STATUS")) {
       RuntimeStatus s=platform.status();
       const char *states[]={"uninitialized","ready","init_failed","read_error"};
